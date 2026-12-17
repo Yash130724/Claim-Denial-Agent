@@ -1,4 +1,5 @@
 hindsight-client>=1.3.2
+anthropic>=2.22.0
 groq>=1.7.0
 fastapi>=0.168.1
 uvicorn>=0.58.0

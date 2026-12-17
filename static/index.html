@@ -104,6 +104,13 @@
   </div>
 </main>
 
+<footer class="max-w-[1500px] mx-auto px-6 pb-8">
+  <div class="border-t border-slate-200 pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+    <span id="answered-by"></span>
+    <span>All claims, patients and insurers shown here are synthetic.</span>
+  </div>
+</footer>
+
 <div id="modal-root"></div>
 <div id="toasts" class="fixed bottom-6 right-6 z-50 space-y-3 w-[340px] max-w-[calc(100vw-3rem)]" aria-live="polite"></div>
 
@@ -243,7 +250,21 @@ function renderClaimDetail() {
 }
 
 // ---------------------------------------------------------------- centre column
+const MODEL_NAMES = { 'claude-haiku-5-5': 'Claude Haiku 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-opus-5-5': 'Claude Opus 5.5' };
+const modelLabel = (id) => MODEL_NAMES[id] ? `${MODEL_NAMES[id]} (${id})` : id;
+
+function renderFooter() {
+  const r = state.review;
+  let text = state.defaultModel ? `Reviews are written by ${modelLabel(state.defaultModel)}, with Groq as the backup.` : '';
+  if (r && r.sample) text = 'This review is a saved sample. No model was called.';
+  else if (r && r.formatting_failed) text = 'No model could write this review, so it shows recalled claims only.';
+  else if (r && r.model) text = `This review was written by ${modelLabel(r.model)}`
+    + (r.model === state.defaultModel ? '.' : `, the backup model, because ${modelLabel(state.defaultModel)} was not available.`);
+  $('answered-by').textContent = text;
+}
+
 function renderReport() {
+  renderFooter();
   const el = $('report');
   if (state.reviewing) { el.innerHTML = progressHTML(); return; }
   if (state.error) { el.innerHTML = errorHTML(); return; }
@@ -285,9 +306,10 @@ function progressHTML() {
 }
 
 function friendly(message) {
-  if (/^Rate limited on/i.test(message)) return 'The report writer has reached its request limit. Switching to the backup model.';
-  if (/^Rate limited/i.test(message)) return message.replace(/^Rate limited, retrying/i, 'The report writer is busy. Retrying') + '.';
-  if (/failed/i.test(message)) return 'The report came back in an unexpected format. Trying again.';
+  if (/backup model|next model/i.test(message)) return 'The report writer is not available right now. Switching to the backup model.';
+  if (/^Rate limited, retrying in/i.test(message)) return message.replace(/^Rate limited, retrying/i, 'The report writer is busy. Retrying') + '.';
+  if (/^Rate limited/i.test(message)) return 'The report writer is busy. Retrying.';
+  if (/failed/i.test(message)) return 'The report did not come back as expected. Trying again.';
   return message;
 }
 const noticeHTML = (message) => `<div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 rise">${esc(friendly(message))}</div>`;
@@ -429,7 +451,7 @@ function renderEval(ev) {
   $('eval-strip').innerHTML = `<details class="card">
     <summary class="px-5 py-3 flex items-center gap-2.5 text-sm text-slate-700">
       <svg class="chev text-slate-400" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3.5 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Held-out test: <span class="font-semibold text-slate-900">${ev.score.memory_on} of ${ev.claims}</span> with memory, <span class="font-semibold text-slate-900">${ev.score.memory_off} of ${ev.claims}</span> without</span>
+      <span>Held-out test: <span class="font-semibold text-slate-900">${ev.score.memory_on} of ${ev.claims}</span> with memory, <span class="font-semibold text-slate-900">${ev.score.memory_off} of ${ev.claims}</span> without${ev.model ? ` <span class="text-slate-500">&middot; ${esc(MODEL_NAMES[ev.model] || ev.model)}</span>` : ''}</span>
     </summary>
     <div class="px-5 pb-5">
       <table class="w-full max-w-2xl text-sm">
@@ -603,7 +625,7 @@ document.addEventListener('click', (e) => {
   }
   renderClaimList();
   if (state.claims.length) selectClaim(state.claims[0].claim_id);
-  api('/api/stats').then((s) => { setCount(s.count); renderEval(s.eval); }).catch(() => setCount(null));
+  api('/api/stats').then((s) => { state.defaultModel = s.model; renderFooter(); setCount(s.count); renderEval(s.eval); }).catch(() => setCount(null));
 })();
 </script>
 </body>

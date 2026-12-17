@@ -109,7 +109,7 @@ def _sample_review(request, status):
 def _run_review(request, status):
     if request.sample:
         return _sample_review(request, status or (lambda message: None))
-    # Hindsight is called before Groq in a review, so a retry here does not spend a second Groq request
+    # Hindsight is called before the LLM in a review, so a retry here does not spend a second LLM request
     return _with_retry(lambda: agent.review_claim(request.claim, use_memory=request.use_memory, status=status),
                        on_retry=status)
 
@@ -131,9 +131,13 @@ def stats():
         out["count"] = _with_retry(agent.claims_learned)
     except Exception as exc:
         out["count_error"] = f"{type(exc).__name__}: {exc}"
-    if (DATA / "eval.json").exists():
-        report = _read_json("eval.json")
-        out["eval"] = {"claims": report["claims"], "score": report["score"], "by_pattern": report["by_pattern"]}
+    out["model"] = agent.CLAUDE_MODEL
+    # the Claude run of the held-out test if there is one, otherwise the earlier Groq run
+    name = next((n for n in ("eval_claude.json", "eval.json") if (DATA / n).exists()), None)
+    if name:
+        report = _read_json(name)
+        out["eval"] = {"claims": report["claims"], "score": report["score"], "by_pattern": report["by_pattern"],
+                       "model": report.get("model")}
     return out
 
 

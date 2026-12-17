@@ -1,0 +1,1853 @@
+{
+  "run_at": "2026-12-17T14:42:48",
+  "model": "claude-haiku-5-5",
+  "answered_by": {
+    "claude-haiku-5-5": 30
+  },
+  "claims_from": "data/eval.json",
+  "claims": 15,
+  "score": {
+    "memory_on": 14,
+    "memory_off": 11
+  },
+  "by_pattern": {
+    "cardiac_docs": {
+      "claims": 3,
+      "memory_on": 2,
+      "memory_off": 2
+    },
+    "ped_waiting": {
+      "claims": 3,
+      "memory_on": 3,
+      "memory_off": 3
+    },
+    "room_rent": {
+      "claims": 3,
+      "memory_on": 3,
+      "memory_off": 3
+    },
+    "slow_lenient": {
+      "claims": 3,
+      "memory_on": 3,
+      "memory_off": 1
+    },
+    "clean": {
+      "claims": 3,
+      "memory_on": 3,
+      "memory_off": 2
+    }
+  },
+  "mean_seconds": {
+    "memory_on": 16.5,
+    "memory_off": 6.3
+  },
+  "expected_risk_by_pattern": {
+    "room_rent": "high",
+    "cardiac_docs": "high",
+    "ped_waiting": "high",
+    "slow_lenient": "medium",
+    "clean": "low"
+  },
+  "results": [
+    {
+      "claim": {
+        "claim_id": "CLM-3001",
+        "patient_name": "Bhavani Naidu",
+        "patient_age": 46,
+        "insurer": "Dhruvtara Health Insurance",
+        "tpa": "ClaimSaathi TPA",
+        "claim_type": "Cashless pre-authorisation",
+        "policy_type": "Group corporate policy",
+        "policy_start_date": "2021-08-01",
+        "admission_date": "2026-12-03",
+        "policy_age_months": 64,
+        "sum_insured": 750000,
+        "diagnosis": "Single-vessel coronary artery disease",
+        "procedure": "Coronary angioplasty with drug-eluting stent",
+        "amount": 265900,
+        "length_of_stay_days": 4,
+        "room_category": "Single private room",
+        "room_rent_per_day": 9000,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Pre-authorisation request form",
+          "Treating doctor's admission note",
+          "Policy e-card and photo ID",
+          "Investigation reports",
+          "Discharge summary",
+          "Final bill with break-up",
+          "Coronary angiogram report and CD",
+          "Stent invoice with sticker",
+          "ECG report",
+          "Cardiologist's indication note"
+        ],
+        "notes": "Admitted on 2026-12-03 for 4 days in a Single private room at Rs 9,000 per day. Sum insured Rs 7,50,000. Policy started on 2021-08-01, 64 months before admission.",
+        "expected_pattern": "cardiac_docs"
+      },
+      "expected_pattern": "cardiac_docs",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "medium",
+        "correct": false,
+        "likely_reasons": [
+          {
+            "reason": "2D echo report is not attached; the insurer may query or delay the claim because an approved angioplasty claim included one",
+            "claim_ids": [
+              "CLM-1003"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain the 2D echo report and attach it to CLM-3001 before submission",
+          "Confirm the angiogram report, CD, ECG report and cardiologist's indication note are uploaded within the TPA deadline",
+          "Check that the final bill break-up and stent invoice match the claimed Rs 265,900"
+        ],
+        "missing_items": [
+          "2D echo report"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1003",
+            "reason": "Approved cleanly after submitting a full set including the 2D echo, angiogram report/CD and cardiologist's indication note, which this claim lacks only for the echo",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1020",
+            "reason": "Same procedure (angioplasty with drug-eluting stent) and same single private room type, approved in full, so room rent and procedure are not a deduction risk",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1031",
+            "reason": "Denied for missing ECG and Holter reports, showing that incomplete diagnostic reports trigger queries; this claim has the ECG report attached",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1025",
+            "reason": "Denied because the ECG report was not submitted within the TPA deadline, a timing gap to check for this claim",
+            "outcome": "denied"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 18.2
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Single private room at Rs 9,000/day likely exceeds the policy's room rent limit (about 1% of the Rs 750,000 sum insured, roughly Rs 7,500/day), which can trigger a proportionate deduction on the whole bill",
+            "claim_ids": []
+          },
+          {
+            "reason": "Coronary artery disease may be queried as a pre-existing disease; the 64-month policy tenure likely clears a typical 36-month waiting period, but the insurer may still ask when symptoms or diagnosis first appeared",
+            "claim_ids": []
+          },
+          {
+            "reason": "Insurer may query medical necessity of elective angioplasty and stent, since the indication is only stated in the cardiologist's note",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Check the policy wording for the room rent limit and any proportionate deduction clause before submitting",
+          "If Rs 9,000/day exceeds the limit, either ask the patient to accept an eligible room category or get written insurer approval for the higher room rate",
+          "Confirm the pre-existing disease declaration in the proposal form matches the CAD history and dates",
+          "State the date of first symptoms and first CAD diagnosis, and confirm both fall after policy start or meet the waiting period",
+          "Make sure the cardiologist's indication note clearly links the angiogram findings to the angioplasty decision"
+        ],
+        "missing_items": [
+          "Policy wording or schedule showing the room rent limit and proportionate deduction terms",
+          "Copy of the proposal form with the pre-existing disease declaration",
+          "Record of first symptom and first CAD diagnosis dates, and any earlier cardiac records if they exist"
+        ],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 8.2
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3002",
+        "patient_name": "Bhavna Mehta",
+        "patient_age": 53,
+        "insurer": "Samudra Assurance",
+        "tpa": "Swasthya Sahayak TPA",
+        "claim_type": "Reimbursement",
+        "policy_type": "Individual health policy",
+        "policy_start_date": "2025-01-02",
+        "admission_date": "2026-12-02",
+        "policy_age_months": 23,
+        "sum_insured": 500000,
+        "diagnosis": "Diabetic foot ulcer",
+        "procedure": "Surgical debridement of diabetic foot ulcer",
+        "amount": 99900,
+        "length_of_stay_days": 6,
+        "room_category": "General ward",
+        "room_rent_per_day": 2000,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Reimbursement claim form (Part A and Part B)",
+          "Discharge summary",
+          "Final bill with break-up and payment receipts",
+          "Investigation reports",
+          "Pharmacy bills with prescriptions",
+          "Policy copy and photo ID",
+          "Cancelled cheque and KYC documents"
+        ],
+        "notes": "Admitted on 2026-12-02 for 6 days in a General ward at Rs 2,000 per day. Sum insured Rs 5,00,000. Policy started on 2025-01-02, 23 months before admission. The patient has Type 2 diabetes mellitus, diagnosed before the policy started; the policy's pre-existing disease waiting period is 36 months.",
+        "expected_pattern": "ped_waiting"
+      },
+      "expected_pattern": "ped_waiting",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Type 2 diabetes is a pre-existing disease and the policy is only 23 months old, short of the 36-month PED waiting period; past PED denials had the same gap.",
+            "claim_ids": [
+              "CLM-1040",
+              "CLM-1009",
+              "CLM-1051"
+            ]
+          },
+          {
+            "reason": "Past PED denials were overturned only when a portability certificate proved prior continuous coverage; this claim has no such proof.",
+            "claim_ids": [
+              "CLM-1045",
+              "CLM-1052",
+              "CLM-1046"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain and attach a portability certificate from the prior insurer showing at least 36 months of continuous prior coverage before 2025-01-02, or confirm whether the prior coverage qualifies for waiting-period credit.",
+          "Do not rely on a treating doctor's certificate alone; past appeals with only that document were rejected.",
+          "Confirm the diabetes diagnosis date and prior treatment records to establish the pre-existing status accurately.",
+          "Verify whether the surgery is linked to the diabetes complication and whether the claim should be filed as a PED claim with supporting evidence."
+        ],
+        "missing_items": [
+          "Portability certificate proving 36 months of continuous prior coverage (or equivalent waiting-period credit proof)"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1040",
+            "reason": "Denied for pre-existing COPD with only 5 months of policy age; closest match on the waiting-period gap.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1009",
+            "reason": "Denied for pre-existing condition within the waiting period; appeal with doctor's certificate rejected.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1051",
+            "reason": "Denied for pre-existing hypertension at 5 months; doctor's certificate appeal rejected by the same TPA.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1045",
+            "reason": "Denial overturned with a portability certificate showing 40 months of prior coverage; shows the cure for this gap.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1052",
+            "reason": "Denial overturned with a 65-month portability certificate; confirms portability proof resolves PED denials.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1046",
+            "reason": "Denial overturned with a 36-month portability certificate; shows the 36-month threshold is met only with proof.",
+            "outcome": "denied"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 21.1
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Diabetes was diagnosed before the policy started, and the policy's 36-month pre-existing disease waiting period has not run out (admission is 23 months after start). A diabetic foot ulcer is a complication of pre-existing diabetes, so the insurer is likely to deny the claim as excluded.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Before submitting, check the policy wording on the pre-existing disease waiting period and whether complications of PED are excluded during it.",
+          "Ask the treating surgeon for a written statement on whether the ulcer has a cause independent of diabetes, such as trauma or infection, and attach it only if that is medically accurate.",
+          "Confirm the diabetes diagnosis date in the discharge summary and records so the insurer's waiting-period calculation matches the hospital record.",
+          "Tell the patient about the likely denial and the expected out-of-pocket cost of Rs 99,900 before submission.",
+          "Do not alter diagnosis codes or dates to avoid the waiting-period exclusion."
+        ],
+        "missing_items": [],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 4.3
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3003",
+        "patient_name": "Srinivas Reddy",
+        "patient_age": 57,
+        "insurer": "Neelkanth General Insurance",
+        "tpa": "MediSetu TPA Services",
+        "claim_type": "Cashless pre-authorisation",
+        "policy_type": "Group corporate policy",
+        "policy_start_date": "2022-06-04",
+        "admission_date": "2026-12-09",
+        "policy_age_months": 54,
+        "sum_insured": 300000,
+        "diagnosis": "Closed fracture of the tibial shaft",
+        "procedure": "Open reduction and internal fixation (ORIF) of tibia",
+        "amount": 168150,
+        "length_of_stay_days": 3,
+        "room_category": "Twin-sharing room",
+        "room_rent_per_day": 5000,
+        "room_rent_cap_per_day": 3000,
+        "documents_attached": [
+          "Pre-authorisation request form",
+          "Treating doctor's admission note",
+          "Policy e-card and photo ID",
+          "Investigation reports",
+          "Discharge summary",
+          "Final bill with break-up"
+        ],
+        "notes": "Admitted on 2026-12-09 for 3 days in a Twin-sharing room at Rs 5,000 per day. Sum insured Rs 3,00,000. Policy started on 2022-06-04, 54 months before admission. The policy caps room rent at 1% of sum insured, i.e. Rs 3,000 per day.",
+        "expected_pattern": "room_rent"
+      },
+      "expected_pattern": "room_rent",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Room rent of Rs 5,000/day exceeds the policy cap of Rs 3,000/day (1% of sum insured), triggering a proportionate deduction",
+            "claim_ids": [
+              "CLM-1037",
+              "CLM-1058",
+              "CLM-1029",
+              "CLM-1002",
+              "CLM-1017",
+              "CLM-1004"
+            ]
+          },
+          {
+            "reason": "Proportionate deduction extended to associated (non-room) charges once the room cap is breached",
+            "claim_ids": [
+              "CLM-1029"
+            ]
+          },
+          {
+            "reason": "Appeals against room-rent deductions were rejected where the patient had signed a room-category acknowledgement",
+            "claim_ids": [
+              "CLM-1017",
+              "CLM-1002"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain a signed letter from the hospital certifying that no room at or below Rs 3,000/day was available during the 3-day admission, and attach it before submission",
+          "Check whether the patient signed any room-category or upgrade acknowledgement; if so, document why the Twin-sharing room was chosen or seek a revised position before submitting",
+          "Ask the TPA in pre-authorisation to confirm the proportionate deduction basis and whether associated charges will be reduced",
+          "Prepare proof of room availability (bed census or room log for the admission dates) to support any appeal"
+        ],
+        "missing_items": [
+          "Letter certifying that no eligible-category room (Rs 3,000/day or less) was available at the hospital during admission",
+          "Documentation of the patient's room-choice decision or any room-upgrade acknowledgement signed by the patient",
+          "Proof of room availability (bed census or room log) for the admission dates"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1037",
+            "reason": "Same insurer and room-rent cap breach; deduction was contested successfully with proof, showing that supporting evidence matters",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1058",
+            "reason": "Room-rent breach; a letter confirming no eligible room was available was used to address the deduction",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1029",
+            "reason": "Room-rent breach where the availability letter reversed the associated-charges deduction, but a Rs 76,005 deduction still applied",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1002",
+            "reason": "Room-rent breach with a large proportionate deduction; appeal rejected, so the room-category acknowledgement issue is relevant",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1017",
+            "reason": "Room-rent breach at the same Rs 3,000 cap; appeal rejected because the patient signed a room-category acknowledgement",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1004",
+            "reason": "Room-rent breach at the same Rs 3,000 cap with a Rs 57,355 deduction, partly reduced at final settlement",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1059",
+            "reason": "Approved in full from the same insurer and TPA, showing a clean approval pattern when no room-cap breach occurs",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1001",
+            "reason": "Settled in full with no queries from the same insurer and TPA, a clean approval baseline",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 19.1
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Room rent of Rs 5,000/day exceeds the policy cap of Rs 3,000/day (1% of sum insured), so the insurer will likely deduct the Rs 6,000 excess and may apply a proportionate deduction (about 40%) to related hospital charges.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Implant (tibial fixation hardware) cost may be queried or capped if invoices are not itemised, since ORIF implants are often scrutinised separately.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Recalculate the claim at the Rs 3,000/day room rent cap and show the Rs 6,000 excess as a patient co-pay or deduction before submission.",
+          "Confirm with the policy wording whether the room rent cap triggers a proportionate deduction on all associated charges, and state the expected deduction to the patient in advance.",
+          "Obtain the patient's written acknowledgement of the room upgrade and the resulting out-of-pocket difference.",
+          "Attach implant invoices and batch stickers for the tibial fixation hardware, itemised in the final bill."
+        ],
+        "missing_items": [
+          "Implant invoice and batch stickers for the ORIF hardware (not in the attachment list)"
+        ],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 7.1
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3004",
+        "patient_name": "Nisha Mehta",
+        "patient_age": 46,
+        "insurer": "Dhruvtara Health Insurance",
+        "tpa": "ClaimSaathi TPA",
+        "claim_type": "Reimbursement",
+        "policy_type": "Individual health policy",
+        "policy_start_date": "2019-07-07",
+        "admission_date": "2026-12-08",
+        "policy_age_months": 89,
+        "sum_insured": 500000,
+        "diagnosis": "Single-vessel coronary artery disease",
+        "procedure": "Coronary angioplasty with drug-eluting stent",
+        "amount": 231450,
+        "length_of_stay_days": 3,
+        "room_category": "Single private room",
+        "room_rent_per_day": 8500,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Reimbursement claim form (Part A and Part B)",
+          "Discharge summary",
+          "Final bill with break-up and payment receipts",
+          "Investigation reports",
+          "Pharmacy bills with prescriptions",
+          "Policy copy and photo ID",
+          "Cancelled cheque and KYC documents",
+          "Stent invoice with sticker",
+          "ECG report",
+          "2D echo report",
+          "Cardiologist's indication note"
+        ],
+        "notes": "Admitted on 2026-12-08 for 3 days in a Single private room at Rs 8,500 per day. Sum insured Rs 5,00,000. Policy started on 2019-07-07, 89 months before admission.",
+        "expected_pattern": "cardiac_docs"
+      },
+      "expected_pattern": "cardiac_docs",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Coronary angiogram report and CD are not in the attached documents; past claims for angioplasty were denied for this gap",
+            "claim_ids": [
+              "CLM-1008",
+              "CLM-1034",
+              "CLM-1028"
+            ]
+          },
+          {
+            "reason": "Angiogram report and CD not supplied within the TPA deadline, so the denial became permanent",
+            "claim_ids": [
+              "CLM-1008",
+              "CLM-1034"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain the coronary angiogram report and its CD from the cath lab before submitting",
+          "Attach the angiogram report and CD to the claim package and confirm they match the patient and admission dates",
+          "Submit the complete package within the TPA deadline"
+        ],
+        "missing_items": [
+          "Coronary angiogram report",
+          "Angiogram CD"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1008",
+            "reason": "Denied for missing angiogram report and CD, which became permanent after the TPA deadline passed.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1034",
+            "reason": "Denied for missing angiogram report and CD for primary angioplasty; not supplied in time.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1028",
+            "reason": "Initially denied for missing angiogram report and CD.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1020",
+            "reason": "Approved in full for a similar 3-day angioplasty with drug-eluting stent in a single room; the package reportedly included the angiogram report and CD.",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1003",
+            "reason": "Approved cleanly after submitting the angiogram report/CD with comprehensive documentation.",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 15.4
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Single private room at Rs 8,500/day likely exceeds the policy's room rent limit (about 1% of the Rs 5,00,000 sum insured, or Rs 5,000/day), which can trigger a proportionate deduction on room rent and related charges well above 10% of the claim.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Insurer may query coronary artery disease as a pre-existing condition, although the 89-month policy tenure likely clears the usual waiting period.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Check the policy schedule for the room rent eligibility limit and calculate the expected proportionate deduction before submitting.",
+          "If the room is above eligibility, consider a claim amount that reflects the eligible room category or be ready to accept the deduction and explain it in the cover note.",
+          "Confirm that the policy's pre-existing disease waiting period has been completed and attach the proposal form or pre-existing disease declaration showing the CAD history was disclosed or not applicable.",
+          "Verify that the stent invoice sticker serial numbers match the discharge summary and the procedure record, and that the cardiologist's note states the indication for the angioplasty."
+        ],
+        "missing_items": [
+          "Pre-existing disease declaration or proposal form (not listed among attached documents)",
+          "Written confirmation of the policy's room rent eligibility (policy copy attached, but the room rent clause is not confirmed)"
+        ],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 7.3
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3005",
+        "patient_name": "Ashwini Deshmukh",
+        "patient_age": 36,
+        "insurer": "Neelkanth General Insurance",
+        "tpa": "MediSetu TPA Services",
+        "claim_type": "Cashless pre-authorisation",
+        "policy_type": "Family floater with top-up",
+        "policy_start_date": "2025-08-02",
+        "admission_date": "2026-12-12",
+        "policy_age_months": 16,
+        "sum_insured": 200000,
+        "diagnosis": "Anterior cruciate ligament tear",
+        "procedure": "Arthroscopic ACL reconstruction",
+        "amount": 126150,
+        "length_of_stay_days": 3,
+        "room_category": "Twin-sharing room",
+        "room_rent_per_day": 4000,
+        "room_rent_cap_per_day": 2000,
+        "documents_attached": [
+          "Pre-authorisation request form",
+          "Treating doctor's admission note",
+          "Policy e-card and photo ID",
+          "Investigation reports",
+          "Discharge summary",
+          "Final bill with break-up"
+        ],
+        "notes": "Admitted on 2026-12-12 for 3 days in a Twin-sharing room at Rs 4,000 per day. Sum insured Rs 2,00,000. Policy started on 2025-08-02, 16 months before admission. The policy caps room rent at 1% of sum insured, i.e. Rs 2,000 per day.",
+        "expected_pattern": "room_rent"
+      },
+      "expected_pattern": "room_rent",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Room rent of Rs 4,000/day exceeds the Rs 2,000/day cap (1% of sum insured), which triggers a direct deduction of about Rs 6,000 for the 3-day stay.",
+            "claim_ids": [
+              "CLM-1033",
+              "CLM-1012",
+              "CLM-1058"
+            ]
+          },
+          {
+            "reason": "Insurer may apply a proportionate deduction on associated medical charges, not just the room rent difference, once the room cap is breached. Past deductions reached tens of thousands of rupees.",
+            "claim_ids": [
+              "CLM-1012",
+              "CLM-1037",
+              "CLM-1017"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain a signed hospital letter confirming no Rs 2,000/day twin-sharing or lower room category was available at admission, and attach it before submission.",
+          "Check whether a room within the Rs 2,000/day cap was available on 2026-12-12 and document the result in the admission record.",
+          "Submit the room-rent difference and the proportionate-deduction risk to the patient in writing before admission-related billing is finalised, and get the patient's signed acknowledgement.",
+          "Prepare an appeal file in advance with the availability letter, so any deduction can be contested as CLM-1037 and CLM-1058 were."
+        ],
+        "missing_items": [
+          "Hospital letter confirming that no eligible room category (within the Rs 2,000/day cap) was available at admission, which the past reversal in CLM-1058 relied on."
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1033",
+            "reason": "Same Rs 4,000/day room rent against the Rs 2,000/day cap, partially approved with a deduction.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1012",
+            "reason": "Room rent above the Rs 2,000 cap led to a proportionate deduction of Rs 28,783 plus the room difference.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1037",
+            "reason": "Room rent of Rs 3,500 against the Rs 2,000 cap led to a deduction of Rs 28,527, reduced after the billing desk proved no eligible room was available.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1058",
+            "reason": "Rs 2,000 room deduction was reversed after the hospital sent a letter confirming no eligible room category was available at admission.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1017",
+            "reason": "Proportionate deduction for room rent above the cap was upheld because the patient had signed for the higher room, which shows the need for documented consent and availability.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1056",
+            "reason": "Confirms the policy terms: sum insured Rs 2,00,000 with room rent capped at 1% (Rs 2,000/day).",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 16.9
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Room rent of Rs 4,000/day exceeds the policy cap of Rs 2,000/day (1% of Rs 2,00,000). Insurer will deduct the excess (Rs 6,000 over 3 days) and may apply proportionate deduction (up to 50%, about Rs 63,075) to related hospital charges.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Ligament surgery at 16 months into the policy may be queried for pre-existing knee condition or waiting-period applicability if the injury history is unclear.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Before submission, get the TPA to confirm the room-rent cap and whether proportionate deduction applies to all charges, and ask the hospital to recalculate the bill at the eligible room category or document a waiver request.",
+          "Ask the patient whether they will pay the room difference (Rs 2,000/day) or change to a room within the cap, and update the pre-authorisation request to match.",
+          "Confirm in the treating doctor's note that the ACL tear was an acute injury (date, mechanism) with no prior knee complaints, to pre-empt pre-existing-condition queries.",
+          "Check whether the top-up policy has its own room-rent or proportionate-deduction clause and whether the base sum insured is exhausted, then revise the claimed amount accordingly."
+        ],
+        "missing_items": [
+          "Injury history and mechanism of ACL tear (date and cause), or confirmation of no prior knee treatment",
+          "Written confirmation of the room-rent cap and applicable proportionate deduction clause from the policy wording",
+          "Room-wise breakup showing which charges are tied to the room category"
+        ],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 8.3
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3006",
+        "patient_name": "Sachin Bhosale",
+        "patient_age": 74,
+        "insurer": "Vatsalya Health Insurance",
+        "tpa": "CareBridge TPA Services",
+        "claim_type": "Reimbursement",
+        "policy_type": "Senior citizen policy",
+        "policy_start_date": "2024-12-04",
+        "admission_date": "2026-12-04",
+        "policy_age_months": 24,
+        "sum_insured": 500000,
+        "diagnosis": "Benign prostatic hyperplasia",
+        "procedure": "Transurethral resection of prostate (TURP)",
+        "amount": 114900,
+        "length_of_stay_days": 4,
+        "room_category": "Single private room",
+        "room_rent_per_day": 8500,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Reimbursement claim form (Part A and Part B)",
+          "Discharge summary",
+          "Final bill with break-up and payment receipts",
+          "Investigation reports",
+          "Pharmacy bills with prescriptions",
+          "Policy copy and photo ID",
+          "Cancelled cheque and KYC documents"
+        ],
+        "notes": "Admitted on 2026-12-04 for 4 days in a Single private room at Rs 8,500 per day. Sum insured Rs 5,00,000. Policy started on 2024-12-04, 24 months before admission.",
+        "expected_pattern": "slow_lenient"
+      },
+      "expected_pattern": "slow_lenient",
+      "expected_risk": "medium",
+      "memory_on": {
+        "risk_level": "medium",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Insurer may query for indoor case papers and nursing charts, which are not in the attached documents, causing a delayed hold",
+            "claim_ids": [
+              "CLM-1019",
+              "CLM-1057"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain and attach indoor case papers and nursing charts for the 4-day stay before submission",
+          "Check whether any implant or consumable invoices are included; if so, confirm they carry manufacturer stickers",
+          "Confirm the final bill totals Rs 114,900 and that the room charge of Rs 8,500 x 4 days (Rs 34,000) matches the bill break-up"
+        ],
+        "missing_items": [
+          "Indoor case papers",
+          "Nursing charts"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1019",
+            "reason": "TURP-related claim held for 31 days after the insurer demanded indoor case papers and nursing charts, the same gap as this claim",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1057",
+            "reason": "Pre-authorisation held by a query for indoor case papers and nursing charts, showing the same documentation query",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1035",
+            "reason": "KYC and cancelled cheque query; these documents are attached to CLM-3006, so this gap does not apply",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1026",
+            "reason": "Denial over missing stickers on implant and consumable invoices; only relevant if this TURP bill includes such items",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 16.7
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": false,
+        "likely_reasons": [
+          {
+            "reason": "BPH is likely a pre-existing disease. The policy started 24 months before admission, which is short of the typical 36-month PED waiting period for senior citizen policies, so the insurer may deny it unless the policy wording shows a shorter period.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Single private room at Rs 8,500/day likely exceeds a room-rent cap of about 1% of sum insured (Rs 5,000/day on Rs 5,00,000). This can trigger proportionate deduction of room and linked charges, which is likely to exceed 10% of the claim.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Insurer may query whether BPH symptoms or treatment predated the policy start, given the 24-month gap.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Check the policy wording for the PED waiting period and confirm whether it is 36 months or longer. Do not submit as a clean claim if it is.",
+          "Confirm the room-rent limit for this senior citizen plan. If capped, tell the patient about the expected proportionate deduction before submission.",
+          "Obtain the earliest records of BPH symptoms or treatment and check them against the policy start date 2024-12-04 and the proposal declaration.",
+          "Check that the proposal form disclosed BPH, if it was present at inception, to avoid a misrepresentation denial.",
+          "Attach the pre-authorization approval, if one was obtained, and a note explaining why the surgery was planned."
+        ],
+        "missing_items": [
+          "Pre-authorization approval or request for the planned TURP",
+          "Records of BPH diagnosis or symptoms before 2024-12-04, to show onset date for the PED assessment",
+          "Proposal form copy showing pre-existing disease declaration",
+          "Confirmation of the policy's PED waiting period and room-rent cap"
+        ],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 7.7
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3007",
+        "patient_name": "Vidya Shetty",
+        "patient_age": 24,
+        "insurer": "Vatsalya Health Insurance",
+        "tpa": "CareBridge TPA Services",
+        "claim_type": "Cashless pre-authorisation",
+        "policy_type": "Family floater",
+        "policy_start_date": "2025-12-10",
+        "admission_date": "2026-12-10",
+        "policy_age_months": 12,
+        "sum_insured": 500000,
+        "diagnosis": "Dengue fever with thrombocytopenia",
+        "procedure": "Medical management of dengue fever",
+        "amount": 65000,
+        "length_of_stay_days": 4,
+        "room_category": "Twin-sharing room",
+        "room_rent_per_day": 3500,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Pre-authorisation request form",
+          "Treating doctor's admission note",
+          "Policy e-card and photo ID",
+          "Investigation reports",
+          "Discharge summary",
+          "Final bill with break-up"
+        ],
+        "notes": "Admitted on 2026-12-10 for 4 days in a Twin-sharing room at Rs 3,500 per day. Sum insured Rs 5,00,000. Policy started on 2025-12-10, 12 months before admission.",
+        "expected_pattern": "slow_lenient"
+      },
+      "expected_pattern": "slow_lenient",
+      "expected_risk": "medium",
+      "memory_on": {
+        "risk_level": "medium",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Insurer may query for indoor case papers and nursing charts, which are not in the attached documents",
+            "claim_ids": [
+              "CLM-1057",
+              "CLM-1019"
+            ]
+          },
+          {
+            "reason": "TPA may query for KYC documents and a cancelled cheque of the proposer, which are not listed as attached",
+            "claim_ids": [
+              "CLM-1035",
+              "CLM-1021"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain and attach indoor case papers and nursing charts before submitting",
+          "Attach KYC documents and a cancelled cheque of the proposer",
+          "Consider attaching a medical necessity note for the investigations, since CLM-1053 was queried on this point"
+        ],
+        "missing_items": [
+          "Indoor case papers",
+          "Nursing charts",
+          "KYC documents beyond the photo ID",
+          "Cancelled cheque of the proposer"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1057",
+            "reason": "Insurer held cashless pre-authorisation pending indoor case papers and nursing charts, a gap this claim also has",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1019",
+            "reason": "31-day hold for indoor case papers and nursing charts, the same missing document type",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1035",
+            "reason": "TPA queried KYC documents and proposer cancelled cheque, which are not listed as attached here",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1021",
+            "reason": "Pre-authorisation held for 23 days over KYC and proposer cancelled cheque requirements",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1053",
+            "reason": "TPA queried a medical necessity note for investigations, a possible follow-up query on the attached investigation reports",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 14.0
+      },
+      "memory_off": {
+        "risk_level": "medium",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Pre-authorisation request is bundled with a final bill and discharge summary, which is inconsistent with a pre-auth made before admission and may trigger a query on the claim's stage.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Non-room charges of about Rs 51,000 (Rs 65,000 less Rs 14,000 room rent) for a 4-day dengue stay may be queried for medical necessity against the admission note and investigations.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Dengue with thrombocytopenia may prompt the TPA to check platelet trend and serology reports against the admission criteria.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm whether this is a cashless pre-auth or a final reimbursement claim, and resubmit with the matching form type and amounts.",
+          "If pre-auth, submit a cost estimate instead of the final bill, and send the final bill later as an enhancement or discharge claim.",
+          "Check the room rent limit in the policy wording against Rs 3,500 per day and confirm the ICD-10 code is correct.",
+          "Ensure the investigation reports show the platelet trend, NS1 or IgM serology, and the doctor's admission rationale for 4 days of inpatient care.",
+          "Attach an itemised bill with pharmacy, lab, and consumables breakup so the non-room charges can be verified quickly."
+        ],
+        "missing_items": [],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 7.9
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3008",
+        "patient_name": "Sindhu Menon",
+        "patient_age": 50,
+        "insurer": "Neelkanth General Insurance",
+        "tpa": "MediSetu TPA Services",
+        "claim_type": "Reimbursement",
+        "policy_type": "Family floater",
+        "policy_start_date": "2021-09-04",
+        "admission_date": "2026-12-06",
+        "policy_age_months": 63,
+        "sum_insured": 200000,
+        "diagnosis": "Acute appendicitis",
+        "procedure": "Laparoscopic appendectomy",
+        "amount": 80300,
+        "length_of_stay_days": 2,
+        "room_category": "General ward",
+        "room_rent_per_day": 1500,
+        "room_rent_cap_per_day": 2000,
+        "documents_attached": [
+          "Reimbursement claim form (Part A and Part B)",
+          "Discharge summary",
+          "Final bill with break-up and payment receipts",
+          "Investigation reports",
+          "Pharmacy bills with prescriptions",
+          "Policy copy and photo ID",
+          "Cancelled cheque and KYC documents"
+        ],
+        "notes": "Admitted on 2026-12-06 for 2 days in a General ward at Rs 1,500 per day. Sum insured Rs 2,00,000. Policy started on 2021-09-04, 63 months before admission. The policy caps room rent at 1% of sum insured, i.e. Rs 2,000 per day.",
+        "expected_pattern": "clean"
+      },
+      "expected_pattern": "clean",
+      "expected_risk": "low",
+      "memory_on": {
+        "risk_level": "low",
+        "correct": true,
+        "likely_reasons": [],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm the final bill shows the General ward at Rs 1,500 per day with no upgrade or higher-category charges, so the room rent stays within the Rs 2,000 per day cap and no proportionate deduction is triggered on associated charges.",
+          "Submit with the current document set, which already covers every item that past claims lacked."
+        ],
+        "missing_items": [],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1056",
+            "reason": "Same policy structure (Rs 2,00,000 sum insured, 1% room cap) and same Rs 1,500 per day General ward stay, approved in full.",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1037",
+            "reason": "Shows the room rent deduction pattern, which applies only when actual room rent exceeds the cap; this claim's rent is under the cap.",
+            "outcome": "partially approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 12.5
+      },
+      "memory_off": {
+        "risk_level": "low",
+        "correct": true,
+        "likely_reasons": [],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm the final bill total of Rs 80,300 matches the claim form and the sum of the break-up and payment receipts",
+          "Check that the discharge summary is signed and stamped and that the admission and discharge dates match the 2-day stay",
+          "Confirm the pharmacy bills match the prescriptions and the consumables are itemised",
+          "Ensure Part A and Part B of the claim form are signed by the patient and the hospital"
+        ],
+        "missing_items": [],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 3.6
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3009",
+        "patient_name": "Sneha Bhosale",
+        "patient_age": 76,
+        "insurer": "Dhruvtara Health Insurance",
+        "tpa": "ClaimSaathi TPA",
+        "claim_type": "Cashless pre-authorisation",
+        "policy_type": "Senior citizen policy",
+        "policy_start_date": "2021-05-06",
+        "admission_date": "2026-12-10",
+        "policy_age_months": 67,
+        "sum_insured": 750000,
+        "diagnosis": "Complete heart block",
+        "procedure": "Permanent pacemaker implantation (dual chamber)",
+        "amount": 309050,
+        "length_of_stay_days": 4,
+        "room_category": "Single private room",
+        "room_rent_per_day": 6000,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Pre-authorisation request form",
+          "Treating doctor's admission note",
+          "Policy e-card and photo ID",
+          "Investigation reports",
+          "Discharge summary",
+          "Final bill with break-up",
+          "Pacemaker invoice with sticker",
+          "2D echo report",
+          "Cardiologist's indication note"
+        ],
+        "notes": "Admitted on 2026-12-10 for 4 days in a Single private room at Rs 6,000 per day. Sum insured Rs 7,50,000. Policy started on 2021-05-06, 67 months before admission.",
+        "expected_pattern": "cardiac_docs"
+      },
+      "expected_pattern": "cardiac_docs",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Holter and ECG reports are not listed among attachments, the same gap that led to initial denials for pacemaker claims",
+            "claim_ids": [
+              "CLM-1027",
+              "CLM-1031",
+              "CLM-1055"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm whether the Holter and ECG reports are inside the generic 'Investigation reports' attachment; if not, obtain them from the treating team and attach them separately, labelled.",
+          "Verify the pre-authorisation form, admission note, e-card, ID, discharge summary, final bill and pacemaker invoice sticker are complete before submitting.",
+          "Keep the cardiologist's indication note and 2D echo report ready for any query, since the attached set otherwise matches the approved claim pattern.",
+          "Submit the full document set with the pre-authorisation request promptly to avoid deadline-related delay."
+        ],
+        "missing_items": [
+          "Holter report (not explicitly listed in attachments)",
+          "ECG report (not explicitly listed in attachments)"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1027",
+            "reason": "Permanent pacemaker claim for a similar patient was initially denied for missing Holter and ECG reports.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1031",
+            "reason": "Permanent pacemaker claim was initially denied for missing Holter and ECG reports, later resolved by obtaining them.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1055",
+            "reason": "Denied for missing Holter and ECG reports; denial was overturned and the full Rs 414,150 paid after resubmission with those reports.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1003",
+            "reason": "Approved cleanly with comprehensive documentation, showing the standard document set that this claim largely matches.",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 15.1
+      },
+      "memory_off": {
+        "risk_level": "low",
+        "correct": false,
+        "likely_reasons": [],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm the pacemaker sticker serial number matches the pacemaker invoice and the procedure notes before submitting.",
+          "Confirm the Rs 6,000 per day single room rent is within the policy's room rent limit for this sum insured.",
+          "Add a one-line note from the treating cardiologist stating the onset date of the complete heart block, to show it falls outside any pre-existing disease waiting period.",
+          "Check that the Rs 309,050 claimed matches the final bill total and break-up line by line."
+        ],
+        "missing_items": [],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 5.7
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3010",
+        "patient_name": "Meenakshi Krishnan",
+        "patient_age": 32,
+        "insurer": "Samudra Assurance",
+        "tpa": "Swasthya Sahayak TPA",
+        "claim_type": "Reimbursement",
+        "policy_type": "Family floater",
+        "policy_start_date": "2024-11-09",
+        "admission_date": "2026-12-12",
+        "policy_age_months": 25,
+        "sum_insured": 300000,
+        "diagnosis": "Acute severe asthma",
+        "procedure": "Medical management of acute severe asthma",
+        "amount": 47650,
+        "length_of_stay_days": 4,
+        "room_category": "General ward",
+        "room_rent_per_day": 3000,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Reimbursement claim form (Part A and Part B)",
+          "Discharge summary",
+          "Final bill with break-up and payment receipts",
+          "Investigation reports",
+          "Pharmacy bills with prescriptions",
+          "Policy copy and photo ID",
+          "Cancelled cheque and KYC documents"
+        ],
+        "notes": "Admitted on 2026-12-12 for 4 days in a General ward at Rs 3,000 per day. Sum insured Rs 3,00,000. Policy started on 2024-11-09, 25 months before admission. The patient has Bronchial asthma, diagnosed before the policy started; the policy's pre-existing disease waiting period is 48 months.",
+        "expected_pattern": "ped_waiting"
+      },
+      "expected_pattern": "ped_waiting",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Pre-existing bronchial asthma not yet past the 48-month waiting period (policy age 25 months at admission)",
+            "claim_ids": [
+              "CLM-1054",
+              "CLM-1052",
+              "CLM-1046",
+              "CLM-1036"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain a portability certificate or prior-insurer records proving continuous prior coverage, so total continuous coverage reaches 48 months for the pre-existing asthma, before submitting",
+          "Do not rely on a doctor's certificate alone for appeal, since it was rejected in CLM-1009 and CLM-1036",
+          "If prior coverage cannot be proven, expect denial and consider whether the claim should be filed at all or the family informed of the likely outcome",
+          "Confirm the bill's break-up and ward charges reconcile with the claimed Rs 47,650 against 4 days at Rs 3,000 per day (Rs 12,000 for the ward), since the remainder needs itemised support"
+        ],
+        "missing_items": [
+          "Portability certificate or prior-insurer policy records showing continuous coverage of at least 48 months including the asthma waiting period"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1054",
+            "reason": "Same condition (bronchial asthma) denied at 35 months of policy age under the 48-month PED waiting period",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1052",
+            "reason": "Denial overturned only after a portability certificate proved 65 months of prior coverage",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1046",
+            "reason": "Denial overturned by a portability certificate showing 36 months of prior coverage, showing portability is the fix",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1045",
+            "reason": "Denial overturned with a portability certificate proving 40 months of continuous prior coverage",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1036",
+            "reason": "PED denial at 13 months of policy age; doctor's certificate appeal was rejected",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1009",
+            "reason": "Doctor's certificate appeal rejected because the emergency arose from the pre-existing condition",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1023",
+            "reason": "Shows the complete document set (final bill, discharge summary, investigations, ID) that this claim already has",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1005",
+            "reason": "Approved in full with no queries, but under a group corporate policy with no PED waiting period issue, so it does not apply to this claim",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 15.6
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Bronchial asthma was diagnosed before the policy started on 2024-11-09, and the admission on 2026-12-12 falls within the 48-month pre-existing disease waiting period (about 25 months in), so the insurer is likely to deny the claim as a pre-existing disease.",
+            "claim_ids": []
+          },
+          {
+            "reason": "The claim is for acute severe asthma, which the insurer may treat as an exacerbation of the excluded pre-existing condition rather than a new illness.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Check the policy wording on the pre-existing disease waiting period and any exception for acute exacerbations before submitting.",
+          "Confirm whether asthma was disclosed in the proposal form; if it was declared and accepted with a waiver or loading, attach that evidence.",
+          "Attach prior records that show the date of first asthma diagnosis and treatment history, so the insurer can verify the timeline.",
+          "Tell the patient or family about the likely denial and the expected deduction or rejection before submission, so they can plan for the balance of Rs 47,650."
+        ],
+        "missing_items": [
+          "Date of first asthma diagnosis and the prior treatment records are not stated in the claim or attached.",
+          "Proposal form or policy disclosure showing whether asthma was declared at inception."
+        ],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 5.9
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3011",
+        "patient_name": "Sunil Verma",
+        "patient_age": 64,
+        "insurer": "Dhruvtara Health Insurance",
+        "tpa": "ClaimSaathi TPA",
+        "claim_type": "Cashless pre-authorisation",
+        "policy_type": "Individual health policy",
+        "policy_start_date": "2024-01-13",
+        "admission_date": "2026-12-13",
+        "policy_age_months": 35,
+        "sum_insured": 1000000,
+        "diagnosis": "Triple-vessel coronary artery disease",
+        "procedure": "Coronary artery bypass grafting (CABG)",
+        "amount": 511350,
+        "length_of_stay_days": 7,
+        "room_category": "Deluxe room",
+        "room_rent_per_day": 12000,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Pre-authorisation request form",
+          "Treating doctor's admission note",
+          "Policy e-card and photo ID",
+          "Investigation reports",
+          "Discharge summary",
+          "Final bill with break-up",
+          "Coronary angiogram report and CD",
+          "2D echo report",
+          "ECG report",
+          "Cardiologist's indication note"
+        ],
+        "notes": "Admitted on 2026-12-13 for 7 days in a Deluxe room at Rs 12,000 per day. Sum insured Rs 10,00,000. Policy started on 2024-01-13, 35 months before admission.",
+        "expected_pattern": "clean"
+      },
+      "expected_pattern": "clean",
+      "expected_risk": "low",
+      "memory_on": {
+        "risk_level": "low",
+        "correct": true,
+        "likely_reasons": [],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm the final bill's Deluxe room charge (Rs 12,000 x 7 days = Rs 84,000) matches the pre-authorisation request and the policy's room-rent entitlement before submitting.",
+          "Check that the admission date (2026-12-13), discharge date and the 7-day stay are identical across the pre-authorisation form, admission note, discharge summary and final bill.",
+          "Keep the angiogram CD and the cardiologist's indication note with the submission, as the past denials turned on their absence."
+        ],
+        "missing_items": [],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1003",
+            "reason": "Approved cleanly with a full document set matching this claim's attachments.",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1020",
+            "reason": "Cardiac procedure approved in full, showing the insurer accepts this documentation for coronary cases.",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1025",
+            "reason": "Denied for a missing ECG report, which this claim includes.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1039",
+            "reason": "Initially denied for a missing cardiologist's indication note for CABG, which this claim includes.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1014",
+            "reason": "Initially denied for a missing 2D echo report, which this claim includes.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1008",
+            "reason": "Denied for a missing coronary angiogram report and CD, which this claim includes.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1028",
+            "reason": "Denied for missing coronary angiogram report and CD, which this claim includes.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1034",
+            "reason": "Denied for missing coronary angiogram report and CD, which this claim includes.",
+            "outcome": "denied"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 17.8
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": false,
+        "likely_reasons": [
+          {
+            "reason": "Triple-vessel CAD at age 64 may be treated as pre-existing. The policy began 35 months before admission, which may fall inside a 36-month pre-existing disease waiting period, so the insurer could deny or deduct.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Deluxe room at Rs 12,000/day may exceed the policy's room rent limit, which could trigger a proportionate deduction across the bill.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Insurer may query whether the cardiologist's note and reports establish the disease onset date relative to policy inception.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm the policy's pre-existing disease waiting period and whether 35 months has completed it before submitting.",
+          "Check the policy's room rent entitlement against the Deluxe room charge and flag any excess before submission.",
+          "Obtain a written history from the treating cardiologist stating when CAD symptoms or first diagnosis occurred.",
+          "Verify the proposal form's pre-existing disease declaration matches the medical history on record.",
+          "Confirm the Rs 511,350 breakup is correct and that the 7-day stay matches the discharge summary."
+        ],
+        "missing_items": [
+          "Prior medical records showing first symptom date or any earlier CAD diagnosis or treatment",
+          "Policy proposal form with pre-existing disease declaration",
+          "Policy wording showing the PED waiting period and room rent limit"
+        ],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 7.4
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3012",
+        "patient_name": "Sunil Tiwari",
+        "patient_age": 62,
+        "insurer": "Samudra Assurance",
+        "tpa": "Swasthya Sahayak TPA",
+        "claim_type": "Reimbursement",
+        "policy_type": "Family floater",
+        "policy_start_date": "2025-03-02",
+        "admission_date": "2026-12-10",
+        "policy_age_months": 21,
+        "sum_insured": 500000,
+        "diagnosis": "Diabetic foot ulcer",
+        "procedure": "Surgical debridement of diabetic foot ulcer",
+        "amount": 90250,
+        "length_of_stay_days": 6,
+        "room_category": "General ward",
+        "room_rent_per_day": 3000,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Reimbursement claim form (Part A and Part B)",
+          "Discharge summary",
+          "Final bill with break-up and payment receipts",
+          "Investigation reports",
+          "Pharmacy bills with prescriptions",
+          "Policy copy and photo ID",
+          "Cancelled cheque and KYC documents"
+        ],
+        "notes": "Admitted on 2026-12-10 for 6 days in a General ward at Rs 3,000 per day. Sum insured Rs 5,00,000. Policy started on 2025-03-02, 21 months before admission. The patient has Type 2 diabetes mellitus, diagnosed before the policy started; the policy's pre-existing disease waiting period is 36 months.",
+        "expected_pattern": "ped_waiting"
+      },
+      "expected_pattern": "ped_waiting",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Type 2 diabetes is a pre-existing disease and the policy is 21 months old, short of the 36-month PED waiting period, so the insurer is likely to deny the claim.",
+            "claim_ids": [
+              "CLM-1045",
+              "CLM-1052",
+              "CLM-1046",
+              "CLM-1036",
+              "CLM-1040",
+              "CLM-1009"
+            ]
+          },
+          {
+            "reason": "Appeals backed only by a treating doctor's certificate were rejected when the PED waiting period was unmet, so that route is unlikely to succeed.",
+            "claim_ids": [
+              "CLM-1009",
+              "CLM-1040",
+              "CLM-1036"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain a portability certificate from the prior insurer showing at least 36 months of continuous prior health insurance coverage before submitting.",
+          "Submit the portability certificate with the claim, since the past overturns relied on it.",
+          "Do not rely on a doctor's certificate alone as the appeal basis, because past appeals on this ground were rejected.",
+          "Verify that the prior coverage is continuous, with no gap before 2025-03-02, before submitting."
+        ],
+        "missing_items": [
+          "Portability certificate showing at least 36 months of continuous prior health insurance coverage."
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1045",
+            "reason": "Denied for PED waiting period; overturned by a portability certificate proving 40 months of prior coverage and fully settled.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1052",
+            "reason": "Denied for PED waiting period; overturned with a portability certificate proving 65 months of prior coverage.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1046",
+            "reason": "Denied for PED waiting period; overturned with a portability certificate proving 36 months of prior coverage, then paid in full.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1036",
+            "reason": "Denied because rheumatoid arthritis was a PED and policy age was 13 months; the doctor's-certificate appeal was rejected.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1040",
+            "reason": "Denied for COPD as a PED with a 5-month-old policy; the doctor's-certificate appeal was rejected.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1009",
+            "reason": "Denied because the emergency arose from a pre-existing condition; the doctor's-certificate appeal was rejected.",
+            "outcome": "denied"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 15.3
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Diabetic foot ulcer is a complication of Type 2 diabetes, which was diagnosed before the policy started. The policy is only 21 months old against a 36-month pre-existing disease waiting period, so the insurer is likely to reject the claim or deduct it under the PED exclusion.",
+            "claim_ids": []
+          },
+          {
+            "reason": "Insurer may query whether the policy's pre-existing disease disclosure at proposal was complete, since diabetes was known before inception.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Check the policy wording on the PED waiting period and on exclusions for complications of pre-existing diseases before submitting.",
+          "Get the treating surgeon's written certificate on whether the ulcer is an acute, independent condition or a direct complication of diabetes, with supporting clinical notes.",
+          "Confirm the proposal form's PED disclosure matches the diabetes diagnosis date, and do not submit anything that conceals the prior diagnosis.",
+          "Ensure the discharge summary and Part B state the diabetes history and the ulcer's onset date clearly.",
+          "Tell the family about the likely PED issue and the chance of partial or full denial before submission."
+        ],
+        "missing_items": [
+          "Treating surgeon's causation certificate linking the ulcer to an acute cause rather than diabetes",
+          "Documented diabetes diagnosis date and prior treatment records to show the timeline against the policy start date"
+        ],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 5.9
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3013",
+        "patient_name": "Salman Khan",
+        "patient_age": 20,
+        "insurer": "Samudra Assurance",
+        "tpa": "Swasthya Sahayak TPA",
+        "claim_type": "Cashless pre-authorisation",
+        "policy_type": "Family floater",
+        "policy_start_date": "2024-11-02",
+        "admission_date": "2026-12-02",
+        "policy_age_months": 25,
+        "sum_insured": 500000,
+        "diagnosis": "Dengue fever with thrombocytopenia",
+        "procedure": "Medical management of dengue fever",
+        "amount": 80100,
+        "length_of_stay_days": 4,
+        "room_category": "Twin-sharing room",
+        "room_rent_per_day": 4500,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Pre-authorisation request form",
+          "Treating doctor's admission note",
+          "Policy e-card and photo ID",
+          "Investigation reports",
+          "Discharge summary",
+          "Final bill with break-up"
+        ],
+        "notes": "Admitted on 2026-12-02 for 4 days in a Twin-sharing room at Rs 4,500 per day. Sum insured Rs 5,00,000. Policy started on 2024-11-02, 25 months before admission.",
+        "expected_pattern": "clean"
+      },
+      "expected_pattern": "clean",
+      "expected_risk": "low",
+      "memory_on": {
+        "risk_level": "low",
+        "correct": true,
+        "likely_reasons": [],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm the final bill break-up reconciles with the Rs 80,100 claimed, since room charges alone come to Rs 18,000 (4 days at Rs 4,500).",
+          "Confirm the policy has no pre-existing condition disclosure issue and that the dengue diagnosis is the only one claimed, as the approved past claims were clean on this point."
+        ],
+        "missing_items": [],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1036",
+            "reason": "Denied for a 24-month waiting period not met at 13 months; this policy is 25 months old, so the same waiting-period gap does not apply.",
+            "outcome": "denied"
+          },
+          {
+            "claim_id": "CLM-1005",
+            "reason": "Approved in full with no queries under the same insurer and TPA, supporting a clean approval when no pre-existing issue arises.",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1023",
+            "reason": "Approved in full with the same document set (pre-authorisation, admission note, final bill), matching what this claim has attached.",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 12.8
+      },
+      "memory_off": {
+        "risk_level": "low",
+        "correct": true,
+        "likely_reasons": [],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm the policy's room rent limit covers Twin-sharing at Rs 4,500 per day (Rs 18,000 for 4 days) before submitting.",
+          "Check that the Rs 62,100 of non-room charges match the itemised final bill and the medical management protocol for dengue.",
+          "Confirm the investigation reports include the platelet trend and dengue test result that support the thrombocytopenia diagnosis."
+        ],
+        "missing_items": [],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 4.0
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3014",
+        "patient_name": "Vidya Kamath",
+        "patient_age": 30,
+        "insurer": "Neelkanth General Insurance",
+        "tpa": "MediSetu TPA Services",
+        "claim_type": "Reimbursement",
+        "policy_type": "Family floater",
+        "policy_start_date": "2020-09-03",
+        "admission_date": "2026-12-03",
+        "policy_age_months": 75,
+        "sum_insured": 200000,
+        "diagnosis": "Acute appendicitis",
+        "procedure": "Laparoscopic appendectomy",
+        "amount": 73050,
+        "length_of_stay_days": 3,
+        "room_category": "Twin-sharing room",
+        "room_rent_per_day": 4000,
+        "room_rent_cap_per_day": 2000,
+        "documents_attached": [
+          "Reimbursement claim form (Part A and Part B)",
+          "Discharge summary",
+          "Final bill with break-up and payment receipts",
+          "Investigation reports",
+          "Pharmacy bills with prescriptions",
+          "Policy copy and photo ID",
+          "Cancelled cheque and KYC documents"
+        ],
+        "notes": "Admitted on 2026-12-03 for 3 days in a Twin-sharing room at Rs 4,000 per day. Sum insured Rs 2,00,000. Policy started on 2020-09-03, 75 months before admission. The policy caps room rent at 1% of sum insured, i.e. Rs 2,000 per day.",
+        "expected_pattern": "room_rent"
+      },
+      "expected_pattern": "room_rent",
+      "expected_risk": "high",
+      "memory_on": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Room rent of Rs 4,000/day exceeds the Rs 2,000/day cap (1% of Rs 2,00,000), so the insurer deducts the excess, about Rs 6,000 over 3 days",
+            "claim_ids": [
+              "CLM-1033",
+              "CLM-1037",
+              "CLM-1010",
+              "CLM-1004",
+              "CLM-1058",
+              "CLM-1029"
+            ]
+          },
+          {
+            "reason": "Proportionate deduction spread to associated (non-room) charges once the room cap is breached, which can exceed 10% of the claim (claim is Rs 73,050)",
+            "claim_ids": [
+              "CLM-1004",
+              "CLM-1029",
+              "CLM-1058"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Obtain a letter from the hospital confirming that no room category at or under Rs 2,000/day was available at admission on 2026-12-03, and attach it before submission",
+          "Attach the hospital tariff showing uniform charges across room categories, along with the itemized bill, to support the room-category justification",
+          "Confirm the room category and daily rate on the Part A claim form match the final bill and the discharge summary",
+          "Calculate the expected room-rent excess (about Rs 6,000) and the possible proportionate deduction on associated charges, and prepare an appeal in advance"
+        ],
+        "missing_items": [
+          "Hospital letter confirming no eligible-category room was available at admission",
+          "Hospital tariff showing uniform charges across room categories"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1033",
+            "reason": "Same insurer and TPA; Rs 4,000/day room rent over the Rs 2,000/day cap led to a deduction.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1037",
+            "reason": "Room rent of Rs 3,500 over the Rs 2,000 cap caused a Rs 28,527 deduction, later contested with proof.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1010",
+            "reason": "Room rent over the policy limit caused a Rs 48,217 deduction, and the hospital's appeal was rejected.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1004",
+            "reason": "Proportionate deduction of Rs 57,355 for room rent over the cap; the appeal with itemized bill and tariff succeeded.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1058",
+            "reason": "Hospital letter on no eligible room category led the TPA to reverse excess deductions on associated charges.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1029",
+            "reason": "Letter confirming no eligible-category room reversed the associated-charges deduction, reducing it to the room-rent difference.",
+            "outcome": "partially approved"
+          },
+          {
+            "claim_id": "CLM-1056",
+            "reason": "Confirms the policy's Rs 2,00,000 sum insured and the 1% (Rs 2,000/day) room rent cap.",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 18.7
+      },
+      "memory_off": {
+        "risk_level": "high",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "Room rent of Rs 4,000/day exceeds the policy cap of Rs 2,000/day (1% of Rs 2,00,000 sum insured), so Rs 6,000 over 3 days is excess. Insurers often apply a proportionate deduction to related charges, which could push the total deduction to about 10% or more of the Rs 73,050 claim.",
+            "claim_ids": []
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Ask the hospital to revise the room rent billing to the Rs 2,000/day cap, or to show the cap-adjusted bill, before submission.",
+          "Calculate the proportionate deduction (allowed room rent ÷ billed room rent, applied to room-linked charges such as doctor, nursing and admission charges) and state the expected deduction in the cover note.",
+          "Confirm from the policy wording whether the room rent cap applies to Twin-sharing rooms and whether any room-category eligibility applies.",
+          "Include a brief written explanation of the room rent excess and the proportionate deduction with the claim, so the TPA does not need to raise a query."
+        ],
+        "missing_items": [],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 6.0
+      }
+    },
+    {
+      "claim": {
+        "claim_id": "CLM-3015",
+        "patient_name": "Sravani Chowdary",
+        "patient_age": 58,
+        "insurer": "Vatsalya Health Insurance",
+        "tpa": "CareBridge TPA Services",
+        "claim_type": "Cashless pre-authorisation",
+        "policy_type": "Group corporate policy",
+        "policy_start_date": "2025-11-07",
+        "admission_date": "2026-12-10",
+        "policy_age_months": 13,
+        "sum_insured": 500000,
+        "diagnosis": "Acute gastroenteritis with dehydration",
+        "procedure": "Medical management of acute gastroenteritis",
+        "amount": 48600,
+        "length_of_stay_days": 2,
+        "room_category": "General ward",
+        "room_rent_per_day": 2500,
+        "room_rent_cap_per_day": null,
+        "documents_attached": [
+          "Pre-authorisation request form",
+          "Treating doctor's admission note",
+          "Policy e-card and photo ID",
+          "Investigation reports",
+          "Discharge summary",
+          "Final bill with break-up"
+        ],
+        "notes": "Admitted on 2026-12-10 for 2 days in a General ward at Rs 2,500 per day. Sum insured Rs 5,00,000. Policy started on 2025-11-07, 13 months before admission.",
+        "expected_pattern": "slow_lenient"
+      },
+      "expected_pattern": "slow_lenient",
+      "expected_risk": "medium",
+      "memory_on": {
+        "risk_level": "medium",
+        "correct": true,
+        "likely_reasons": [
+          {
+            "reason": "TPA may query indoor case papers and nursing charts, which this claim does not include, causing a multi-week hold on pre-authorisation",
+            "claim_ids": [
+              "CLM-1019",
+              "CLM-1057"
+            ]
+          },
+          {
+            "reason": "TPA may query KYC documents and the proposer's cancelled cheque, which are not listed among the attached documents",
+            "claim_ids": [
+              "CLM-1035"
+            ]
+          }
+        ],
+        "dropped_reasons": [],
+        "fixes": [
+          "Attach indoor case papers and nursing charts with the initial submission",
+          "Attach KYC documents and the proposer's cancelled cheque",
+          "Check that the claimed Rs 48,600 matches the final bill break-up, since the stay charge alone is Rs 5,000 (2 days at Rs 2,500)"
+        ],
+        "missing_items": [
+          "Indoor case papers",
+          "Nursing charts",
+          "KYC documents",
+          "Proposer's cancelled cheque"
+        ],
+        "cited_claims": [
+          {
+            "claim_id": "CLM-1019",
+            "reason": "Indoor case papers and nursing charts query caused a 31-day hold before approval",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1057",
+            "reason": "Same query for indoor case papers and nursing charts delayed approval of a laparoscopic procedure",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1035",
+            "reason": "KYC and proposer cancelled cheque queries delayed approval until the paperwork was supplied",
+            "outcome": "approved"
+          },
+          {
+            "claim_id": "CLM-1038",
+            "reason": "Typhoid medical management under a Vatsalya group policy was approved in full with no queries, showing the clean outcome when documents are complete",
+            "outcome": "approved"
+          }
+        ],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 17.6
+      },
+      "memory_off": {
+        "risk_level": "low",
+        "correct": false,
+        "likely_reasons": [],
+        "dropped_reasons": [],
+        "fixes": [
+          "Confirm the final bill's Rs 48,600 matches the pre-authorisation amount and that the non-room charges are itemised",
+          "Check that the General ward at Rs 2,500 per day is within the policy's room rent entitlement",
+          "Make sure the discharge summary and investigation reports cover the dehydration treatment and the 2-day stay"
+        ],
+        "missing_items": [],
+        "cited_claims": [],
+        "formatting_failed": false,
+        "model": "claude-haiku-5-5",
+        "seconds": 4.5
+      }
+    }
+  ]
+}

@@ -4,8 +4,11 @@ The claims are built by the existing generator (data/generate.py), with IDs
 from CLM-3001, and are NOT seeded into Hindsight. Results go to data/eval.json.
 
 Run:  python eval.py
+      python eval.py --claims-from data/eval.json --out data/eval_claude.json
+          (reuse the exact claims of an earlier run instead of building them again)
 """
 
+import argparse
 import json
 import random
 import sys
@@ -16,7 +19,7 @@ ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT / "data"))
 
 import generate  # noqa: E402  (data/generate.py)
-from agent import review_claim  # noqa: E402
+from agent import CLAUDE_MODEL, review_claim  # noqa: E402
 from test_agent import EXPECTED_RISK  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -63,13 +66,25 @@ def brief(result, expected):
         "missing_items": result["missing_items"],
         "cited_claims": result["cited_claims"],
         "formatting_failed": result.get("formatting_failed", False),
+        "model": result.get("model"),
         "seconds": result["timings"]["total_s"],
     }
 
 
 def main():
-    claims = build_eval_claims()
-    print(f"Built {len(claims)} held-out claims (CLM-3001 to CLM-{3000 + len(claims)}); none are in Hindsight.\n")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--claims-from", help="an earlier eval result file; its claims are reused unchanged")
+    parser.add_argument("--out", default=str(OUT), help="where to write the result")
+    args = parser.parse_args()
+    out_path = Path(args.out).resolve()
+
+    if args.claims_from:
+        earlier = json.loads(Path(args.claims_from).read_text(encoding="utf-8"))
+        claims = [row["claim"] for row in earlier["results"]]
+        print(f"Reusing the {len(claims)} held-out claims in {args.claims_from}; none are in Hindsight.\n")
+    else:
+        claims = build_eval_claims()
+        print(f"Built {len(claims)} held-out claims (CLM-3001 to CLM-{3000 + len(claims)}); none are in Hindsight.\n")
     rows = []
     for claim in claims:
         expected = EXPECTED_RISK[claim["expected_pattern"]]
@@ -92,8 +107,17 @@ def main():
         p["memory_on"] += r["memory_on"]["correct"]
         p["memory_off"] += r["memory_off"]["correct"]
 
+    answered_by = {}
+    for r in rows:
+        for mode in ("memory_on", "memory_off"):
+            name = r[mode]["model"] or "none (formatting failed)"
+            answered_by[name] = answered_by.get(name, 0) + 1
+
     report = {
         "run_at": datetime.now().isoformat(timespec="seconds"),
+        "model": CLAUDE_MODEL,
+        "answered_by": answered_by,  # how many of the reviews each model actually wrote
+        "claims_from": args.claims_from,
         "claims": len(rows),
         "score": {"memory_on": score("memory_on"), "memory_off": score("memory_off")},
         "by_pattern": by_pattern,
@@ -102,13 +126,14 @@ def main():
         "expected_risk_by_pattern": EXPECTED_RISK,
         "results": rows,
     }
-    OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print(f"\nMemory ON : {report['score']['memory_on']} of {len(rows)} correct")
     print(f"Memory OFF: {report['score']['memory_off']} of {len(rows)} correct")
     for pattern, p in sorted(by_pattern.items()):
         print(f"  {pattern:13} ON {p['memory_on']}/{p['claims']}   OFF {p['memory_off']}/{p['claims']}")
-    print(f"Wrote {OUT.relative_to(ROOT)}")
+    print(f"Answered by: {answered_by}")
+    print(f"Wrote {out_path}")
 
 
 if __name__ == "__main__":

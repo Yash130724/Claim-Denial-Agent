@@ -6,7 +6,7 @@ insurer_summary(insurer)             -> cached "what we've learned about this in
 claims_learned()                     -> how many claims are in memory
 
 Hindsight does the remembering and the reasoning (recall + reflect).
-Groq only formats the final answer as JSON.
+The LLM only formats the final answer as JSON: Claude first, Groq as the fallback.
 """
 
 import inspect
@@ -18,6 +18,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import anthropic
 from dotenv import load_dotenv
 from groq import Groq
 from hindsight_client import Hindsight
@@ -26,7 +27,11 @@ ROOT = Path(__file__).parent
 load_dotenv(ROOT / ".env")
 
 BANK_ID = "city-hospital"
-# Groq's free tier allows 100 requests a day per model, so fall back down this list when one runs out.
+# Claude writes the review. Set CLAUDE_MODEL in .env to use a different model.
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL") or "claude-haiku-5-5"
+# Reserved for a later feature (longer written output). Not used anywhere yet.
+CLAUDE_WRITER_MODEL = os.getenv("CLAUDE_WRITER_MODEL") or "claude-sonnet-5-5"
+# Groq is the fallback when Claude is unavailable. Its free tier allows 100 requests a day per model, so fall back down this list when one runs out.
 # Set GROQ_MODEL in .env to put a different model first.
 MODELS = [m for m in dict.fromkeys([os.getenv("GROQ_MODEL"), "openai/gpt-oss-120b", "openai/gpt-oss-20b"]) if m]
 _exhausted = set()  # models that hit their daily cap in this process
@@ -280,7 +285,7 @@ def insurer_summary(insurer, refresh=False, bank_id=BANK_ID):
     return cache[key]
 
 
-# ---------------------------------------------------------------- Groq: formatting only
+# ---------------------------------------------------------------- LLM: formatting only (Claude, then Groq)
 
 
 def _groq_call(client, messages, json_mode, status):
@@ -295,7 +300,7 @@ def _groq_call(client, messages, json_mode, status):
                 model=model, messages=messages, temperature=0.2,
                 max_completion_tokens=1200, reasoning_effort="low", **kwargs,
             )
-            return response.choices[0].message.content or "", response.usage
+            return response.choices[0].message.content or "", response.usage, model
         except Exception as exc:
             if getattr(exc, "status_code", None) not in (413, 429):
                 raise
@@ -355,21 +360,76 @@ def _check_answer(data, allowed_ids, require_backing):
     return answer
 
 
-def format_with_groq(system, user, allowed_ids, require_backing, status=None):
-    """JSON mode, one retry, then a plain-text fallback. Returns (answer or None, prompt_tokens)."""
+# The same JSON shape OUTPUT_RULES describes, enforced by Claude's structured output.
+REVIEW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "risk_level": {"type": "string", "enum": list(RISK_LEVELS)},
+        "likely_reasons": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"reason": {"type": "string"}, "claim_ids": {"type": "array", "items": {"type": "string"}}},
+            "required": ["reason", "claim_ids"], "additionalProperties": False}},
+        "fixes": {"type": "array", "items": {"type": "string"}},
+        "missing_items": {"type": "array", "items": {"type": "string"}},
+        "cited_claims": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"claim_id": {"type": "string"}, "reason": {"type": "string"}},
+            "required": ["claim_id", "reason"], "additionalProperties": False}},
+    },
+    "required": ["risk_level", "likely_reasons", "fixes", "missing_items", "cited_claims"],
+    "additionalProperties": False,
+}
+
+
+def _claude_call(client, system, user):
+    """One Claude call with structured output. Returns (parsed JSON, input tokens)."""
+    response = client.messages.create(
+        model=CLAUDE_MODEL, max_tokens=8000, system=system,
+        messages=[{"role": "user", "content": user}],
+        output_config={"format": {"type": "json_schema", "schema": REVIEW_SCHEMA}},
+    )
+    if response.stop_reason != "end_turn":  # refusal or max_tokens: the JSON is absent or cut short
+        raise ValueError(f"Claude stopped with {response.stop_reason}")
+    text = next(block.text for block in response.content if block.type == "text")
+    return json.loads(text), response.usage.input_tokens
+
+
+def format_answer(system, user, allowed_ids, require_backing, status=None):
+    """Claude, one retry, then Groq in JSON mode, then Groq plain text.
+
+    Returns (answer or None, prompt_tokens, model that answered or None).
+    """
+    prompt_tokens = None
+    if os.getenv("ANTHROPIC_API_KEY"):
+        client = anthropic.Anthropic(timeout=60.0, max_retries=1)
+        for label in ("first try", "retry"):
+            try:
+                data, prompt_tokens = _claude_call(client, system, user)
+                return _check_answer(data, allowed_ids, require_backing), prompt_tokens, CLAUDE_MODEL
+            except (anthropic.AuthenticationError, anthropic.PermissionDeniedError,
+                    anthropic.NotFoundError, anthropic.BadRequestError) as exc:
+                # a bad key, model name or request will not succeed on a second try
+                _say(status, f"Claude is not available ({type(exc).__name__}), using the backup model")
+                break
+            except anthropic.RateLimitError:
+                _say(status, f"Rate limited on {CLAUDE_MODEL}" + (", retrying" if label == "first try"
+                                                                 else ", retrying with the next model"))
+            except Exception as exc:  # other API errors, connection errors, or JSON that fails our checks
+                _say(status, f"Claude {label} failed ({type(exc).__name__}), "
+                             + ("trying again" if label == "first try" else "using the backup model"))
+
     client = Groq(max_retries=0)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    prompt_tokens = None
-    for label, json_mode in [("JSON mode", True), ("JSON mode retry", True), ("plain-text fallback", False)]:
+    for label, json_mode in [("JSON mode", True), ("plain-text fallback", False)]:
         try:
-            text, usage = _groq_call(client, messages, json_mode, status)
+            text, usage, model = _groq_call(client, messages, json_mode, status)
             prompt_tokens = getattr(usage, "prompt_tokens", None)
             if not json_mode:
                 text = text[text.index("{"): text.rindex("}") + 1]
-            return _check_answer(json.loads(text), allowed_ids, require_backing), prompt_tokens
+            return _check_answer(json.loads(text), allowed_ids, require_backing), prompt_tokens, model
         except Exception as exc:
             _say(status, f"Groq {label} failed ({type(exc).__name__}), trying again")
-    return None, prompt_tokens
+    return None, prompt_tokens, None
 
 
 # ---------------------------------------------------------------- public API
@@ -387,8 +447,8 @@ def review_claim(claim, use_memory=True, status=None):
 
     if not use_memory:
         _say(status, "Writing the report (no memory used)")
-        answer, tokens = format_with_groq(SYSTEM_NO_MEMORY, f"NEW CLAIM\n{claim_summary(claim)}", set(),
-                                          require_backing=False, status=status)
+        answer, tokens, model = format_answer(SYSTEM_NO_MEMORY, f"NEW CLAIM\n{claim_summary(claim)}", set(),
+                                              require_backing=False, status=status)
     else:
         insurer = claim["insurer"]
         query = (
@@ -434,9 +494,9 @@ def review_claim(claim, use_memory=True, status=None):
         user = _build_memory_prompt(claim, result["reasoning"], result["past_claims"],
                                     result["insurer_summary"]["text"])
         allowed = {c["claim_id"] for c in result["past_claims"]}
-        answer, tokens = format_with_groq(SYSTEM_WITH_MEMORY, user, allowed, require_backing=True, status=status)
+        answer, tokens, model = format_answer(SYSTEM_WITH_MEMORY, user, allowed, require_backing=True, status=status)
 
-    if answer is None:  # Groq failed three times: still give the desk something usable
+    if answer is None:  # Claude and Groq both failed: still give the desk something usable
         answer = {"risk_level": "medium", "likely_reasons": [], "dropped_reasons": [], "fixes": [],
                   "missing_items": [],
                   "cited_claims": [{"claim_id": c["claim_id"], "reason": c["facts"][0][:160]}
@@ -448,7 +508,8 @@ def review_claim(claim, use_memory=True, status=None):
     for cited in answer["cited_claims"]:
         cited["outcome"] = outcomes.get(cited["claim_id"])
     result.update(answer)
-    result["groq_prompt_tokens"] = tokens
+    result["model"] = model  # which model wrote the report; None if formatting failed
+    result["groq_prompt_tokens"] = tokens  # prompt tokens of whichever model answered (name kept for app.py)
     result["timings"]["total_s"] = round(time.perf_counter() - started, 1)
     return result
 

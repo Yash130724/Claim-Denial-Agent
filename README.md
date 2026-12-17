@@ -12,7 +12,7 @@ A language model on its own does not help much, because it has never seen this h
 
 ## Demo walkthrough
 
-Start the app with `python server.py` and open http://localhost:8000. Each review uses one Groq request (see Limitations).
+Start the app with `python server.py` and open http://localhost:8000. Each review makes one Claude request.
 
 1. **Starting state.** The top bar shows "Learned from 60 claims" and the held-out test line. The right panel shows what memory knows about the selected insurer.
 2. **Memory off, then on.** Load `CLM-2002` (Dhruvtara, angioplasty). With "Use memory" off, the review is generic and cites nothing. Turn memory on and review again: high risk, the missing coronary angiogram report is named, and past Dhruvtara denials are cited.
@@ -32,8 +32,8 @@ Afterwards choose "Reset demo" in the header, or run `python reset_demo.py`, to 
               agent.py
      review_claim / log_outcome / insurer_summary
           |                          |
-   Hindsight Cloud                  Groq
-   bank "city-hospital"       formats the final JSON only
+   Hindsight Cloud             Claude API (Groq as fallback)
+   bank "city-hospital"        formats the final JSON only
    retain, recall, reflect
 ```
 
@@ -42,9 +42,11 @@ A review with memory on runs in four steps:
 1. **Recall** past claims for the same insurer (tag filter), with a query built from the procedure, diagnosis, claim type, room rate and policy age.
 2. **Group** the recalled facts by claim ID, mark each claim denied, partially approved or approved, and keep at most eight: denials first, then approvals as contrast. The claim under review is never included.
 3. **Reflect** over memory with the claim's details to get the reasoning.
-4. **Format** with Groq into JSON: `risk_level`, `likely_reasons`, `fixes`, `missing_items`, `cited_claims`. A likely reason that no recalled claim backs is dropped, and claim IDs that were not recalled are removed.
+4. **Format** with Claude into JSON: `risk_level`, `likely_reasons`, `fixes`, `missing_items`, `cited_claims`. A likely reason that no recalled claim backs is dropped, and claim IDs that were not recalled are removed.
 
-With memory off, steps 1 to 3 are skipped and Groq sees only the claim.
+With memory off, steps 1 to 3 are skipped and the model sees only the claim.
+
+The formatting step uses the official `anthropic` Python SDK with structured output (a JSON schema), so the answer always has the same shape. The model is Claude Haiku 5.5 (`claude-haiku-5-5`); set `CLAUDE_MODEL` in `.env` to change it. If Claude fails, the agent tries Claude once more, then Groq in JSON mode, then Groq in plain text. If all of those fail, the page shows the recalled claims with no risk rating. The footer of the page names the model that wrote each review. `CLAUDE_WRITER_MODEL` (default `claude-sonnet-5-5`) is defined for later use and nothing calls it yet.
 
 | File | Purpose |
 |---|---|
@@ -57,7 +59,8 @@ With memory off, steps 1 to 3 are skipped and Groq sees only the claim.
 | `data/seed.py` | Retains the 60 past claims into Hindsight |
 | `data/claims.json` | 60 past claims with outcomes (seeded) |
 | `data/demo_claims.json` | 7 new claims for the demo (not seeded) |
-| `eval.py`, `data/eval.json` | Held-out evaluation and its results |
+| `eval.py` | Held-out evaluation |
+| `data/eval_claude.json`, `data/eval.json` | Its results with Claude Haiku 5.5, and the earlier run with Groq |
 | `test_agent.py` | Runs the first five demo claims with memory on and off |
 | `reset_demo.py` | Returns the bank to its 60-claim starting state |
 | `spike.py` | First experiment with the Hindsight API |
@@ -74,7 +77,7 @@ API routes in `server.py`:
 | `POST /api/outcome` | Logs an outcome and returns the new count |
 | `POST /api/reset` | Same as `reset_demo.py` |
 
-Opening http://localhost:8000/?sample=1 replays the saved review in `data/sample_review.json` instead of calling the agent, so the page can be shown or worked on without spending Groq requests.
+Opening http://localhost:8000/?sample=1 replays the saved review in `data/sample_review.json` instead of calling the agent, so the page can be shown or worked on without making model requests.
 
 ## How Hindsight is used
 
@@ -92,26 +95,30 @@ Opening http://localhost:8000/?sample=1 replays the saved review in `data/sample
 
 `eval.py` builds 15 new claims with the same generator (three per pattern plus three clean ones), does not store them in memory, and reviews each with memory on and off. A review is correct when its risk level matches the pattern the claim was built with: high for the three denial and deduction patterns, medium for the slow insurer, low for clean claims.
 
+Results with Claude Haiku 5.5 (`claude-haiku-5-5`), saved in `data/eval_claude.json`. Claude wrote all 30 reviews; the Groq fallback was not used.
+
 | Pattern | Claims | Correct with memory | Correct without memory |
 |---|---|---|---|
-| Missing cardiac documents | 3 | 2 | 0 |
-| Room rent cap | 3 | 3 | 1 |
+| Missing cardiac documents | 3 | 2 | 2 |
+| Room rent cap | 3 | 3 | 3 |
 | Pre-existing waiting period | 3 | 3 | 3 |
-| Lenient but slow | 3 | 2 | 0 |
-| Clean approval | 3 | 3 | 1 |
-| **Total** | **15** | **13** | **5** |
+| Lenient but slow | 3 | 3 | 1 |
+| Clean approval | 3 | 3 | 2 |
+| **Total** | **15** | **14** | **11** |
 
-The two misses with memory on:
+The one miss with memory on:
 
-- **CLM-3001** (Dhruvtara, angioplasty). The 2D echo report was missing. The agent did not notice the absent document and rated the claim low; the correct rating was high.
-- **CLM-3015** (Vatsalya, gastroenteritis). The agent rated it high because past Vatsalya claims drew queries for case papers and KYC documents; the correct rating was medium, since Vatsalya pays after queries.
+- **CLM-3001** (Dhruvtara, angioplasty). The 2D echo report was missing. The agent noticed it and listed it as missing, but rated the claim medium (a likely query) instead of high (a likely denial).
+
+The four misses with memory off: CLM-3006 and CLM-3011 were rated high when they should have been medium and low, and CLM-3009 and CLM-3015 were rated low when they should have been high and medium.
 
 How to read this result:
 
-- The prompts were tuned on the first five demo claims, then this evaluation was run once and nothing was changed in response to it.
-- Two small changes were made after the run and it was not repeated: the claim under review is now excluded from its own citations, and the reflect question says so.
+- **The gap is smaller than in the first run.** The same 15 claims were first run on Groq's `openai/gpt-oss-120b` (`data/eval.json`): 13 of 15 with memory and 5 of 15 without. Claude Haiku 5.5 is much better without memory (11 of 15), because the room rent and waiting-period patterns can be worked out from the claim itself. Memory still adds 3 claims, mostly on the slow-but-lenient insurer, which cannot be known without history.
+- The second run reused the claims stored in `data/eval.json` (`python eval.py --claims-from data/eval.json --out data/eval_claude.json`); they were not generated again.
+- The prompts were tuned on the first five demo claims using the Groq model. They were not changed for Claude, and not changed in response to either run.
+- Each configuration was run once. The models are not deterministic, so a repeat could move a score by a claim or two.
 - Fifteen claims is a small sample, and the claims come from the same generator as the memory, so the patterns are cleaner than real claims would be.
-- The waiting-period claims are rated correctly without memory because the claim itself states the policy age and the waiting period.
 
 ## Setup
 
@@ -123,8 +130,10 @@ How to read this result:
    ```
    HINDSIGHT_API_KEY=...
    HINDSIGHT_BASE_URL=https://api.hindsight.ai
+   ANTHROPIC_API_KEY=...
    GROQ_API_KEY=...
    ```
+   `GROQ_API_KEY` is only used if Claude is unavailable, and by `data/generate.py`.
 3. Seed memory with the 60 past claims (about three minutes; safe to re-run, it skips claims already stored):
    ```
    python data/seed.py
@@ -141,10 +150,10 @@ How to read this result:
 
 - **Synthetic data.** Four fictional insurers with one clear pattern each. Real insurers have many overlapping patterns, and real claims are messier.
 - **Risk labels are ours.** "High", "medium" and "low" are defined in the prompt, and the evaluation scores against the pattern each claim was generated with, not against real insurer decisions.
-- **Groq free tier.** 100 requests per day per model. The agent falls back from `openai/gpt-oss-120b` to `openai/gpt-oss-20b` when the first runs out; the evaluation was run on the first model.
-- **Speed.** A review with memory takes 9 to 16 seconds, most of it the reflect call.
+- **The fallback is weaker and limited.** If Claude is unavailable the agent uses Groq's free tier: 100 requests per day per model, falling from `openai/gpt-oss-120b` to `openai/gpt-oss-20b`. Reviews written by the fallback scored lower in the evaluation, and the page footer says when it was used.
+- **Speed.** A review with memory took 16.5 seconds on average in the evaluation (6.3 seconds without memory).
 - **Answers vary between runs.** Reflect and the formatting model are not deterministic, so the same claim can get a different wording, and occasionally a different risk level.
-- **Missing documents are judged by the model.** The agent has no checklist of required documents per procedure, which is why it missed the absent 2D echo report in CLM-3001.
+- **Missing documents are judged by the model.** The agent has no checklist of required documents per procedure, so how seriously it treats a gap such as the absent 2D echo report in CLM-3001 is the model's judgement.
 - **Insurer names must match exactly.** The tag filter is an exact match, and the app offers only the four known insurers.
 - **One hospital, no accounts.** There is no login, no audit trail and no per-user data. Patient names are stored in memory; real use would need de-identification and consent.
 - **Logged outcomes are trusted.** Whatever the desk types is retained as fact, with no review step.
