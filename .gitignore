@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 data/_partial.json
 .cache/
+# runtime state: what each review predicted (rebuilt as the demo runs)
+data/predictions.json
+# runtime state: cached worklist reviews (rebuilt by "Run reviews")
+data/worklist_cache.json

@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 import agent
 import reset_demo
+import worklist
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -39,6 +40,19 @@ class OutcomeRequest(BaseModel):
     outcome: str
     denial_reason: str = ""
     fix_applied: str = ""
+
+
+class DraftRequest(BaseModel):
+    claim: dict
+    outcome: str
+    insurer_reason: str = ""
+
+
+class AppealResultRequest(BaseModel):
+    claim: dict
+    result: str  # succeeded, partly or failed
+    approach: str = ""
+    insurer_reason: str = ""
 
 
 def _read_json(name):
@@ -119,8 +133,10 @@ def _run_review(request, status):
 
 @app.get("/api/claims")
 def claims():
-    """The demo claims, without the held-out test label."""
-    return [{k: v for k, v in c.items() if k != "expected_pattern"} for c in _read_json("demo_claims.json")]
+    """The demo claims, without the held-out test label, each with what the desk has logged for it (if anything)."""
+    logged = agent.logged_outcomes()
+    return [{**{k: v for k, v in c.items() if k != "expected_pattern"}, "logged": logged.get(c["claim_id"])}
+            for c in _read_json("demo_claims.json")]
 
 
 @app.get("/api/stats")
@@ -132,13 +148,35 @@ def stats():
     except Exception as exc:
         out["count_error"] = f"{type(exc).__name__}: {exc}"
     out["model"] = agent.CLAUDE_MODEL
-    # the Claude run of the held-out test if there is one, otherwise the earlier Groq run
-    name = next((n for n in ("eval_claude.json", "eval.json") if (DATA / n).exists()), None)
-    if name:
-        report = _read_json(name)
-        out["eval"] = {"claims": report["claims"], "score": report["score"], "by_pattern": report["by_pattern"],
-                       "model": report.get("model")}
+    # the second held-out set: risk level, and risk level plus primary reason (see eval_v2.py)
+    if (DATA / "eval_v2.json").exists():
+        report = _read_json("eval_v2.json")
+        out["eval"] = {key: report[key] for key in ("claims", "score", "by_category", "model")}
+        # mean and range over the repeat runs (see eval_v2_repeats.py), when they exist
+        if (DATA / "eval_v2_repeats.json").exists():
+            summary = _read_json("eval_v2_repeats.json")["summary"]
+            out["eval"]["repeats"] = {mode: {key: block[key] for key in ("runs", "risk", "risk_and_reason")}
+                                      for mode, block in summary.items()}
+    # the learning curve: the same 15 claims scored against banks holding 0, 10, 20, 40 and 60 claims (see curve.py)
+    # curve_v2.json is the curve after the cold start rule (curve_v2.py); curve.json is the first curve
+    curve_file = next((name for name in ("curve_v2.json", "curve.json") if (DATA / name).exists()), None)
+    if curve_file:
+        curve = _read_json(curve_file)
+        out["curve"] = {"claims": curve["claims"], "model": curve["model"], "no_memory": curve["no_memory"],
+                        "points": [{key: p[key] for key in ("claims_in_memory", "score", "by_category")}
+                                   for p in curve["points"]]}
+        # the dashed no-memory lines use the mean of the repeat runs when they exist, not the single run
+        repeats = out.get("eval", {}).get("repeats", {}).get("memory_off")
+        if repeats:
+            out["curve"]["no_memory_mean"] = {"runs": repeats["runs"], "risk": repeats["risk"]["mean"],
+                                              "risk_and_reason": repeats["risk_and_reason"]["mean"]}
     return out
+
+
+@app.get("/api/track-record")
+def track_record():
+    """Predictions made, outcomes logged, how many matched, and the last 3 lessons (from data/predictions.json)."""
+    return agent.track_record()
 
 
 @app.post("/api/review")
@@ -192,16 +230,77 @@ def outcome(request: OutcomeRequest):
                                                                       "fix_applied": request.fix_applied.strip()}))
         return {"claim_id": request.claim["claim_id"], "count": _with_retry(agent.claims_learned),
                 "summary": saved.get("insurer_summary"),
+                "prediction": saved.get("prediction"), "track": agent.track_record(),
                 "recent": _with_retry(lambda: agent.recent_outcomes(request.claim["insurer"], limit=3))}
     except Exception as exc:
         return _error(exc)
 
 
+@app.post("/api/draft")
+def draft(request: DraftRequest):
+    """Draft an appeal or query reply for a claim, with a recommendation counted from past attempts in memory."""
+    try:
+        # Hindsight is called before the writer model, so a retry here does not spend a second draft
+        return _with_retry(lambda: agent.draft_response(request.claim, request.outcome, request.insurer_reason.strip()))
+    except Exception as exc:
+        return _error(exc)
+
+
+@app.post("/api/appeal-result")
+def appeal_result(request: AppealResultRequest):
+    """Log how an appeal or query reply ended and the approach used, so later drafts count it."""
+    try:
+        saved = _with_retry(lambda: agent.log_appeal_result(request.claim, request.result, request.approach.strip(),
+                                                            request.insurer_reason.strip()))
+        return {**saved, "logged": agent.logged_outcomes().get(request.claim["claim_id"])}
+    except ValueError as exc:
+        return _error(exc, status=400)
+    except Exception as exc:
+        return _error(exc)
+
+
+@app.get("/api/worklist")
+def worklist_get():
+    """Today's worklist from the cache: {"summary", "rows"}. Runs no reviews."""
+    try:
+        return worklist.snapshot()
+    except Exception as exc:
+        return _error(exc)
+
+
+@app.post("/api/worklist/run")
+def worklist_run():
+    """Review every pending claim not reviewed yet (memory on, a few at a time), streamed one JSON object per line:
+    {"start"}, then {"progress"} or {"failed"} per claim, then {"result": the worklist}."""
+    events = queue.Queue()
+
+    def review(claim):
+        # Hindsight is called before the LLM in a review, so a retry here does not spend a second LLM request
+        return _with_retry(lambda: agent.review_claim(claim, use_memory=True, save=False))
+
+    def work():
+        try:
+            events.put({"result": worklist.run(on_event=events.put, review=review)})
+        except Exception as exc:
+            events.put({"error": f"{type(exc).__name__}: {exc}"})
+        events.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def lines():
+        while (event := events.get()) is not None:
+            yield json.dumps(event, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @app.post("/api/reset")
 def reset():
-    """Same as reset_demo.py: delete logged demo claims and clear the summary cache."""
+    """Same as reset_demo.py: delete logged demo and worklist claims, lessons, appeal results and predictions,
+    clear the summary cache and the worklist cache."""
     try:
-        return _with_retry(reset_demo.reset)
+        return {**_with_retry(reset_demo.reset), "track": agent.track_record()}
     except Exception as exc:
         return _error(exc)
 

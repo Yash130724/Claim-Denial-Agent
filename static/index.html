@@ -81,7 +81,16 @@
 </header>
 
 <main class="max-w-[1500px] mx-auto px-6 py-6">
+  <div class="mb-6 border-b border-slate-200 flex gap-6" role="tablist" aria-label="View">
+    <button type="button" role="tab" data-tab="claim" aria-selected="true" class="tab -mb-px pb-2.5 text-sm font-medium border-b-2 border-accent-600 text-slate-900">Single claim</button>
+    <button type="button" role="tab" data-tab="worklist" aria-selected="false" class="tab -mb-px pb-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">Today's worklist <span id="tab-worklist-count" class="ml-1 rounded-full bg-slate-100 text-slate-600 text-xs px-2 py-0.5 tabular-nums empty:hidden"></span></button>
+  </div>
+
+  <div id="view-worklist" class="hidden" role="tabpanel"></div>
+
+  <div id="view-claim" role="tabpanel">
   <div id="eval-strip" class="mb-6"></div>
+    <div id="curve-strip" class="mb-6 empty:hidden"></div>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
     <!-- left: claims -->
@@ -93,14 +102,16 @@
 
     <!-- centre: report -->
     <section class="lg:col-span-6" aria-label="Risk report" aria-live="polite">
-      <div id="report"></div>
+      <div id="report" class="scroll-mt-20"></div>
     </section>
 
     <!-- right: insurer -->
     <aside class="lg:col-span-3 space-y-4" aria-label="Insurer">
       <div id="insurer-panel"></div>
       <div id="recent-panel"></div>
+      <div id="track-panel"></div>
     </aside>
+  </div>
   </div>
 </main>
 
@@ -117,8 +128,9 @@
 <script>
 // ---------------------------------------------------------------- state and helpers
 const SAMPLE = new URLSearchParams(location.search).get('sample');
-const state = { claims: [], selectedId: null, useMemory: true, review: null, reviewedClaim: null,
-                reviewing: false, steps: [], notices: [], error: null, count: null, insurers: {} };
+const state = { logged: {}, draft: null, claims: [], selectedId: null, useMemory: true, review: null, reviewedClaim: null,
+                reviewing: false, steps: [], notices: [], error: null, count: null, insurers: {},
+                tab: 'claim', worklist: null, worklistRun: null, worklistError: null };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rupees = (n) => 'Rs ' + new Intl.NumberFormat('en-IN').format(n);
@@ -246,7 +258,86 @@ function renderClaimDetail() {
         ${state.reviewing ? 'Reviewing' : 'Review claim'}</button>
       <button id="log-from-claim" type="button" class="mt-2 w-full rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium py-2 transition">
         Log the insurer's decision</button>
+      ${loggedHTML(c)}
     </div>`;
+}
+
+const needsResponse = (l) => l && /den|partial|query/i.test(l.outcome);
+function loggedHTML(c) {
+  const l = state.logged[c.claim_id];
+  if (!l) return '';
+  const appeal = { succeeded: 'Appeal succeeded', partly: 'Appeal partly succeeded', failed: 'Appeal failed' }[l.appeal];
+  return `<div class="mt-4 pt-4 border-t border-slate-100">
+    <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium text-slate-900">Insurer's decision</span>${l.outcome.toLowerCase().includes('query') ? '<span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium bg-amber-50 text-amber-800 border-amber-200">Query raised</span>' : outcomeBadge(l.outcome)}</div>
+    ${l.reason ? `<p class="mt-1 text-sm text-slate-600 leading-snug">${esc(l.reason)}</p>` : ''}
+    ${appeal ? `<p class="mt-1 text-xs text-slate-500">${appeal}.</p>` : ''}
+    ${needsResponse(l) ? `<button id="draft-from-claim" type="button" ${state.draft && state.draft.loading ? 'disabled' : ''} class="mt-3 w-full rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold py-2 transition disabled:opacity-60">Draft response</button>
+    <button id="appeal-from-claim" type="button" class="mt-2 w-full rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium py-2 transition">Log appeal result</button>` : ''}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- draft response panel
+const REC = {
+  'appeal': { label: 'Appeal', query: 'Reply', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  'appeal with caution': { label: 'Appeal with caution', query: 'Reply with care', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  'unlikely to succeed': { label: 'Unlikely to succeed', query: 'Unlikely to succeed', cls: 'bg-red-50 text-red-700 border-red-200' },
+  'no history': { label: 'No history', query: 'No history', cls: 'bg-slate-50 text-slate-600 border-slate-200' },
+};
+const RESULT_CHIP = { succeeded: 'border-emerald-200 bg-emerald-50 text-emerald-700', partly: 'border-amber-200 bg-amber-50 text-amber-800', failed: 'border-red-200 bg-red-50 text-red-700' };
+const RESULT_WORD = { succeeded: 'Worked', partly: 'Partly worked', failed: 'Did not work' };
+
+function draftHTML() {
+  const section = (title, body) => `<div class="mt-7"><h3 class="text-sm font-semibold text-slate-900">${title}</h3><div class="mt-3">${body}</div></div>`;
+  const d = state.draft, c = state.claims.find((x) => x.claim_id === d.claimId) || selected();
+  const back = `<button type="button" id="draft-close" class="text-sm font-medium text-accent-600 hover:text-accent-700">${state.review ? 'Back to the review' : 'Close'}</button>`;
+  if (d.loading) return `<div class="card p-6 rise"><div class="flex items-center gap-3"><span class="spinner"></span><h2 class="text-base font-semibold text-slate-900">Drafting a response for ${esc(d.claimId)}</h2></div>
+    <p class="mt-3 text-sm text-slate-600">Recalling what was tried before with ${esc(c.insurer)}, counting how those attempts ended, then writing the draft. This takes about 40 seconds.</p></div>`;
+  if (d.error) return `<div class="card p-6 rise"><div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">The draft could not be prepared. Nothing was changed; try again.<span class="block text-xs mt-1 break-words">${esc(d.error)}</span></div>
+    <div class="mt-4 flex gap-4"><button type="button" id="draft-retry" class="text-sm font-medium text-accent-600 hover:text-accent-700">Try again</button>${back}</div></div>`;
+  const r = d.data, a = r.attempts, isQuery = r.kind === 'query_reply', rec = REC[r.recommendation] || REC['no history'];
+  const worked = a.total ? `Worked <span class="font-semibold text-slate-900">${a.succeeded} ${a.succeeded === 1 ? 'time' : 'times'}</span> in <span class="font-semibold text-slate-900">${a.total}</span> recalled past attempts with this insurer${a.partly ? `, partly in ${a.partly}` : ''}.` : 'Memory recalled no past attempts with this insurer for this kind of reason.';
+  const unlikely = r.recommendation === 'unlikely to succeed' ? `<div class="mt-5 rounded-xl border border-red-200 bg-red-50 p-4">
+      <div class="text-sm font-semibold text-red-800">This ${isQuery ? 'reply' : 'appeal'} is unlikely to succeed</div>
+      <p class="mt-1 text-sm text-red-800">${esc(r.recommendation_reason)}${r.failed.length ? ` One that failed: ${esc(r.failed[0].fix)}` : ''}</p>
+      ${r.worked.length ? `<p class="mt-2 text-sm text-red-800">The attempts that did work used a different approach: ${esc(r.worked[0].fix)}</p>` : ''}</div>` : '';
+  const chips = r.supporting_claims.length ? `<div class="flex flex-wrap gap-1.5">${r.supporting_claims.map((s) => `<span title="${esc(s.line)}" class="font-mono text-[11.5px] rounded-md border px-1.5 py-0.5 cursor-help ${RESULT_CHIP[s.result]}">${esc(s.claim_id)}</span>`).join('')}</div>
+      <ul class="mt-3 space-y-2">${r.supporting_claims.map((s) => `<li class="text-sm text-slate-700 leading-snug">${claimId(s.claim_id)} <span class="text-xs font-medium ${s.result === 'failed' ? 'text-red-700' : s.result === 'partly' ? 'text-amber-800' : 'text-emerald-700'}">${RESULT_WORD[s.result]}.</span> ${esc(s.line)}</li>`).join('')}</ul>`
+    : '<p class="text-sm text-slate-500">None recalled.</p>';
+  const enclosures = r.enclosures.length ? `<ul class="space-y-1.5">${r.enclosures.map((e) => `<li class="flex items-start gap-2 text-sm">
+      ${e.status === 'attached' ? '<svg class="mt-1 shrink-0" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6.5l2.5 2.5L10 3.5" stroke="#059669" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<span class="mt-1.5 w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>'}
+      <span class="${e.status === 'attached' ? 'text-slate-700' : 'text-slate-900 font-medium'}">${esc(e.name)}</span>
+      <span class="ml-auto shrink-0 text-xs ${e.status === 'attached' ? 'text-slate-500' : 'text-amber-800 font-medium'}">${e.status === 'attached' ? 'Attached' : 'Still needed'}</span></li>`).join('')}</ul>` : '<p class="text-sm text-slate-500">No enclosures listed.</p>';
+  const draft = r.draft_failed ? '<div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">The letter could not be written just now. The recommendation and past attempts above are still valid; try again for the draft.</div>'
+    : `<textarea id="draft-text" rows="20" spellcheck="true" class="w-full rounded-lg border border-slate-200 px-3.5 py-3 text-sm leading-relaxed text-slate-800 focus:outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-100">${esc(r.draft)}</textarea>
+      <div class="mt-2 flex items-center justify-between gap-3"><p class="text-xs text-slate-500">Draft only, review before sending. Fill in every item in square brackets.${r.model ? ` Written by ${esc(MODEL_NAMES[r.model] || r.model)}.` : ''}</p>
+      <button type="button" id="draft-copy" class="shrink-0 rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium px-3 py-1.5">Copy</button></div>`;
+  return `<div class="card p-6 rise">
+    <div class="flex items-start justify-between gap-4">
+      <div><h2 class="text-lg font-semibold text-slate-900">${isQuery ? 'Reply to the query' : 'Appeal'} for ${esc(r.claim_id)}</h2>
+        <p class="mt-0.5 text-sm text-slate-600">${esc(r.outcome)} by ${esc(r.insurer)}${r.insurer_reason ? `: ${esc(r.insurer_reason)}` : ''}</p></div>
+      <span class="shrink-0 inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold ${rec.cls}">${isQuery ? rec.query : rec.label}</span>
+    </div>
+    <p class="mt-4 text-sm text-slate-700">${worked}</p>
+    ${unlikely}
+    ${section('Recalled past attempts this is based on', chips)}
+    ${section('Enclosures', enclosures)}
+    ${section(isQuery ? 'Draft reply' : 'Draft appeal letter', draft)}
+    ${r.analysis ? `<details class="mt-7"><summary class="text-sm font-medium text-slate-700 flex items-center gap-2"><svg class="chev text-slate-400" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3.5 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>What memory says worked and did not</summary><div class="mt-3 text-sm text-slate-600 leading-relaxed prose-sm">${md(r.analysis)}</div></details>` : ''}
+    <div class="mt-6">${back}</div></div>`;
+}
+
+async function runDraft(claim) {
+  const l = state.logged[claim.claim_id];
+  if (!l) return;
+  state.draft = { claimId: claim.claim_id, loading: true };
+  renderReport(); renderClaimDetail();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  try {
+    state.draft = { claimId: claim.claim_id, data: await post('/api/draft', { claim, outcome: l.outcome, insurer_reason: l.reason || '' }) };
+  } catch (err) {
+    state.draft = { claimId: claim.claim_id, error: err.message };
+  }
+  renderReport(); renderClaimDetail();
 }
 
 // ---------------------------------------------------------------- centre column
@@ -267,6 +358,7 @@ function renderReport() {
   renderFooter();
   const el = $('report');
   if (state.reviewing) { el.innerHTML = progressHTML(); return; }
+  if (state.draft) { el.innerHTML = draftHTML(); return; }
   if (state.error) { el.innerHTML = errorHTML(); return; }
   if (state.review) { el.innerHTML = reportHTML(state.review); return; }
   const c = selected();
@@ -368,19 +460,24 @@ function reportHTML(r) {
     </div>`;
   }
 
+  const lessonText = Object.fromEntries((r.lessons || []).map((l) => [l.claim_id, l.text]));
+  const lessonsUsed = [...new Set((r.likely_reasons || []).flatMap((x) => x.lesson_ids || []))];
+  const lessonNote = lessonsUsed.length ? `<div class="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"><span class="font-medium text-slate-900">Lesson applied.</span> ${lessonsUsed.map((id) => esc(lessonText[id] || `From ${id}`)).join(' ')}</div>` : '';
   const reasons = (r.likely_reasons || []).length
     ? `<ul class="space-y-3">${r.likely_reasons.map((x) => `<li class="flex gap-3">
           <span class="mt-2 w-1.5 h-1.5 rounded-full ${risk.dot} shrink-0"></span>
           <div><div class="text-sm text-slate-800 leading-snug">${esc(x.reason)}</div>
-          ${(x.claim_ids || []).length ? `<div class="mt-1.5 flex flex-wrap gap-1.5">${x.claim_ids.map((id) => `<button type="button" data-cite="${esc(id)}" class="font-mono text-[11.5px] rounded-md border border-accent-200 bg-accent-50 text-accent-700 px-1.5 py-0.5 hover:bg-accent-100">${esc(id)}</button>`).join('')}</div>` : ''}</div></li>`).join('')}</ul>`
+          ${(x.claim_ids || []).length || (x.lesson_ids || []).length || x.general ? `<div class="mt-1.5 flex flex-wrap gap-1.5">${(x.claim_ids || []).map((id) => `<button type="button" data-cite="${esc(id)}" class="font-mono text-[11.5px] rounded-md border border-accent-200 bg-accent-50 text-accent-700 px-1.5 py-0.5 hover:bg-accent-100">${esc(id)}</button>`).join('')}${(x.lesson_ids || []).map((id) => `<span title="${esc(lessonText[id] || '')}" class="text-[11.5px] rounded-md border border-slate-300 bg-slate-800 text-white px-1.5 py-0.5 cursor-help">Lesson from <span class="font-mono">${esc(id)}</span></span>`).join('')}${x.general ? `<span class="text-[11.5px] rounded-md border border-dashed border-slate-300 bg-white text-slate-500 px-1.5 py-0.5">General check, no history with this insurer yet</span>` : ''}</div>` : ''}</div></li>`).join('')}</ul>`
     : `<p class="text-sm text-slate-500">${r.used_memory ? 'Nothing in past claims with this insurer points to a problem.' : 'No likely problems found.'}</p>`;
   const dropped = (r.dropped_reasons || []).length ? `<p class="mt-3 text-xs text-slate-500">${r.dropped_reasons.length} suggested reason${r.dropped_reasons.length > 1 ? 's were' : ' was'} left out because no past claim with this insurer backs ${r.dropped_reasons.length > 1 ? 'them' : 'it'}.</p>` : '';
 
+  const docIds = Object.fromEntries((r.missing_documents || []).filter((d) => d.claim_ids.length).map((d) => [d.document, d.claim_ids]));  // found by the in-code document check
   const missing = (r.missing_items || []).length ? `<div class="mt-7 rounded-xl border border-amber-200 bg-amber-50 p-4">
       <h3 class="text-sm font-semibold text-amber-900">Missing from this claim</h3>
       <ul class="mt-2.5 space-y-1.5">${r.missing_items.map((m) => `<li class="flex gap-2.5 text-sm text-amber-900">
         <svg class="mt-0.5 shrink-0" width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1.8l6 10.6h-12l6-10.6z" stroke="#B45309" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 6.2v2.8M7.5 10.7v.2" stroke="#B45309" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <span class="font-medium">${esc(m)}</span></li>`).join('')}</ul></div>` : '';
+        <div><span class="font-medium">${esc(m)}</span>${docIds[m] ? `<div class="mt-1 flex flex-wrap items-center gap-1.5"><span class="text-xs text-amber-800">Past claims denied without it:</span>${docIds[m].map((id) => `<button type="button" data-cite="${esc(id)}" class="font-mono text-[11.5px] rounded-md border border-amber-300 bg-white text-amber-900 px-1.5 py-0.5 hover:bg-amber-100">${esc(id)}</button>`).join('')}</div>` : ''}</div></li>`).join('')}</ul>
+      ${r.risk_raised_from ? `<p class="mt-3 text-xs text-amber-800">Rated high by the document check: ${(r.missing_documents || []).some((d) => (d.lesson_ids || []).length) ? `an earlier wrong prediction with ${esc(r.insurer)} taught the agent to check for ${(r.missing_documents || []).length > 1 ? 'these documents' : 'this document'}.` : `${esc(r.insurer)} has denied past claims of this kind when ${(r.missing_documents || []).length > 1 ? 'these documents were' : 'this document was'} missing.`}</p>` : ''}</div>` : '';
 
   const fixes = (r.fixes || []).length ? section('Before you submit', `<ul class="space-y-1">${r.fixes.map((f, i) => `<li>
       <label class="flex gap-3 items-start rounded-lg px-2 py-2 -mx-2 hover:bg-slate-50 cursor-pointer">
@@ -397,7 +494,7 @@ function reportHTML(r) {
       <div class="px-4 pb-4 text-sm text-slate-600 leading-relaxed prose-sm">${md(r.reasoning)}</div></details>` : '';
 
   return `<div class="card p-6 rise">${banner}${head}
-    ${section('Likely reasons', reasons + dropped)}${missing}${fixes}${cited}${reasoning}</div>`;
+    ${section('Likely reasons', reasons + dropped + lessonNote)}${missing}${fixes}${cited}${reasoning}</div>`;
 }
 
 // ---------------------------------------------------------------- right column
@@ -430,6 +527,21 @@ function renderInsurer() {
   </div>`;
 }
 
+function renderTrack(t) {
+  if (!t) return;
+  const row = (label, value) => `<div class="flex items-baseline justify-between gap-3 py-1.5"><dt class="text-sm text-slate-600">${label}</dt><dd class="text-sm font-semibold text-slate-900 tabular-nums">${value}</dd></div>`;
+  $('track-panel').innerHTML = `<div class="card p-5">
+    <h2 class="text-sm font-semibold text-slate-900">Track record</h2>
+    <dl class="mt-2 divide-y divide-slate-100">
+      ${row('Predictions made', t.predictions)}${row('Outcomes logged', t.outcomes_logged)}${row('Predictions that matched', t.compared ? `${t.matched} of ${t.compared}` : 'None to compare yet')}
+    </dl>
+    <h3 class="mt-4 text-xs font-medium text-slate-500">Latest lessons</h3>
+    ${t.lessons.length ? `<ul class="mt-2 space-y-3">${t.lessons.map((x) => `<li class="rise">${claimId(x.claim_id)}<p class="mt-1 text-sm text-slate-600 leading-snug">${esc(x.lesson)}</p></li>`).join('')}</ul>`
+      : '<p class="mt-1.5 text-sm text-slate-500">None yet. A lesson is saved when a logged decision differs from the risk level or the main reason the review predicted.</p>'}
+  </div>`;
+}
+const loadTrack = () => api('/api/track-record').then(renderTrack).catch(() => {});
+
 async function loadInsurer(name, refresh = false) {
   state.insurers[name] = { loading: true };
   renderInsurer();
@@ -444,39 +556,239 @@ async function loadInsurer(name, refresh = false) {
 
 function renderEval(ev) {
   if (!ev) return;
-  const names = { cardiac_docs: 'Missing cardiac documents', room_rent: 'Room rent cap', ped_waiting: 'Pre-existing waiting period', slow_lenient: 'Lenient but slow', clean: 'Clean approval' };
-  const rows = Object.entries(ev.by_pattern).sort().map(([k, p]) => `<tr class="border-t border-slate-100">
-      <td class="py-2 pr-4 text-slate-800">${esc(names[k] || k)}</td><td class="py-2 px-4 text-right tabular-nums text-slate-600">${p.claims}</td>
-      <td class="py-2 px-4 text-right tabular-nums font-medium text-slate-900">${p.memory_on}</td><td class="py-2 pl-4 text-right tabular-nums text-slate-600">${p.memory_off}</td></tr>`).join('');
+  const names = { room_rent: 'Room rent above the cap', missing_document: 'Required document missing', waiting_period: 'Pre-existing disease waiting period', insurer_query: 'Insurer pays after queries', none: 'Nothing wrong' };
+  const s = ev.score, n = ev.claims, b = (v) => `<span class="font-semibold text-slate-900">${v} of ${n}</span>`;
+  // rp: mean and range over the repeat runs (data/eval_v2_repeats.json), when they exist
+  const rp = ev.repeats, one = (v) => (Number.isInteger(v) ? v : v.toFixed(1));
+  const avg = (x) => `<span class="font-semibold text-slate-900">a mean of ${one(x.mean)} of ${n}</span> (${x.min === x.max ? `${x.min} in every run` : `range ${x.min} to ${x.max}`})`;
+  const runsRow = (label, x) => `<tr class="border-t border-slate-100"><td class="py-2 pr-3 text-slate-800">${label}</td>${x.scores.map((v) => cell(v)).join('')}${cell(one(x.mean), true)}${cell(`${x.min} to ${x.max}`)}</tr>`;
+  const cell = (v, strong) => `<td class="py-2 px-3 text-right tabular-nums ${strong ? 'font-medium text-slate-900' : 'text-slate-600'}">${v}</td>`;
+  const rows = Object.entries(ev.by_category).sort().map(([k, p]) => `<tr class="border-t border-slate-100">
+      <td class="py-2 pr-3 text-slate-800">${esc(names[k] || k)}</td>${cell(p.claims)}${cell(p.risk.memory_on, true)}${cell(p.risk.memory_off)}${cell(p.risk_and_reason.memory_on, true)}${cell(p.risk_and_reason.memory_off)}</tr>`).join('');
+  const th = (t) => `<th class="py-2 px-3 font-medium text-right">${t}</th>`;
   $('eval-strip').innerHTML = `<details class="card">
     <summary class="px-5 py-3 flex items-center gap-2.5 text-sm text-slate-700">
-      <svg class="chev text-slate-400" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3.5 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Held-out test: <span class="font-semibold text-slate-900">${ev.score.memory_on} of ${ev.claims}</span> with memory, <span class="font-semibold text-slate-900">${ev.score.memory_off} of ${ev.claims}</span> without${ev.model ? ` <span class="text-slate-500">&middot; ${esc(MODEL_NAMES[ev.model] || ev.model)}</span>` : ''}</span>
+      <svg class="chev text-slate-400 shrink-0" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3.5 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>${rp ? `Held-out test, ${rp.memory_on.runs} runs of ${n} claims: risk level right on ${avg(rp.memory_on.risk)} with memory, ${avg(rp.memory_off.risk)} without. Risk level and reason both right on ${avg(rp.memory_on.risk_and_reason)} with memory, ${avg(rp.memory_off.risk_and_reason)} without.` : `Held-out test, one run: risk level right on ${b(s.risk.memory_on)} with memory, ${b(s.risk.memory_off)} without. Risk level and reason both right on ${b(s.risk_and_reason.memory_on)} with memory, ${b(s.risk_and_reason.memory_off)} without.`}${ev.model ? ` <span class="text-slate-500">${esc(MODEL_NAMES[ev.model] || ev.model)}</span>` : ''}</span>
     </summary>
-    <div class="px-5 pb-5">
-      <table class="w-full max-w-2xl text-sm">
-        <thead><tr class="text-left text-slate-500"><th class="py-2 pr-4 font-medium">Pattern</th><th class="py-2 px-4 font-medium text-right">Claims</th><th class="py-2 px-4 font-medium text-right">Correct with memory</th><th class="py-2 pl-4 font-medium text-right">Correct without</th></tr></thead>
+    <div class="px-5 pb-5 overflow-x-auto">
+      <table class="w-full max-w-3xl text-sm">
+        <thead><tr class="text-left text-slate-500"><th class="py-2 pr-3 font-medium">What the claim was built with</th>${th('Claims')}${th('Risk, with memory')}${th('Risk, without')}${th('Risk and reason, with memory')}${th('Risk and reason, without')}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <p class="mt-3 text-xs text-slate-500 max-w-2xl">${ev.claims} new synthetic claims the agent had never seen and that are not stored in memory. A review counts as correct when its risk level matches the pattern the claim was built with.</p>
+      ${rp ? `<p class="mt-2 text-xs text-slate-500 max-w-3xl">The table above is the first run only.</p>
+      <table class="mt-4 w-full max-w-3xl text-sm">
+        <thead><tr class="text-left text-slate-500"><th class="py-2 pr-3 font-medium">Claims right, of ${n}, in each run</th>${rp.memory_on.risk.scores.map((_, i) => th('Run ' + (i + 1))).join('')}${th('Mean')}${th('Range')}</tr></thead>
+        <tbody>${runsRow('Risk level, with memory', rp.memory_on.risk)}${runsRow('Risk level, without', rp.memory_off.risk)}${runsRow('Risk level and reason, with memory', rp.memory_on.risk_and_reason)}${runsRow('Risk level and reason, without', rp.memory_off.risk_and_reason)}</tbody>
+      </table>` : ''}
+      <p class="mt-3 text-xs text-slate-500 max-w-3xl">${n} new synthetic claims the agent had never seen and that are not stored in memory. Each has an expected risk level and an expected main reason, set by how the claim was built. A fixed rule written before the run decides whether the review's first listed reason matches.</p>
     </div></details>`;
+}
+
+// Learning curve: plain SVG. Two series (fixed colours), dashed no-memory reference lines, hover per point, table view.
+function renderCurve(cv) {
+  if (!cv || !cv.points.length) return;
+  const S = [{ key: 'risk', name: 'Risk level', color: '#257de0' }, { key: 'risk_and_reason', name: 'Risk level and reason', color: '#f47230' }];
+  const W = 680, H = 312, L = 44, R = 170, T = 30, B = 44, n = cv.claims, pts = cv.points;
+  // dashed lines: the mean of the repeat no-memory runs when the server has them, else the single run
+  const nm = cv.no_memory_mean || cv.no_memory, nmLabel = cv.no_memory_mean ? `No memory, mean of ${cv.no_memory_mean.runs} runs` : 'No memory';
+  const maxX = Math.max(...pts.map((p) => p.claims_in_memory));
+  const x = (v) => L + (v / maxX) * (W - L - R), y = (v) => T + (1 - v / n) * (H - T - B);
+  const yTicks = [0, 5, 10, 15].filter((v) => v <= n);
+  const grid = yTicks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#E2E8F0" stroke-width="1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#64748B">${v}</text>`).join('');
+  const xTicks = pts.map((p) => `<text x="${x(p.claims_in_memory)}" y="${H - B + 18}" text-anchor="middle" font-size="11" fill="#64748B">${p.claims_in_memory}</text>`).join('');
+  // direct labels at the right end, nudged apart if the two series end close together
+  const last = pts[pts.length - 1];
+  let ends = S.map((s) => ({ s, yy: y(last.score[s.key]) })).sort((a, b) => a.yy - b.yy);
+  if (ends[1].yy - ends[0].yy < 15) { const mid = (ends[0].yy + ends[1].yy) / 2; ends[0].yy = mid - 7.5; ends[1].yy = mid + 7.5; }
+  const series = S.map((s) => `
+    <line x1="${L}" x2="${W - R}" y1="${y(nm[s.key])}" y2="${y(nm[s.key])}" stroke="${s.color}" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.75"/>
+    <polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((p) => `${x(p.claims_in_memory)},${y(p.score[s.key])}`).join(' ')}"/>
+    ${pts.map((p) => `<circle cx="${x(p.claims_in_memory)}" cy="${y(p.score[s.key])}" r="4.5" fill="${s.color}" stroke="#fff" stroke-width="2"/>`).join('')}`).join('');
+  const endLabels = ends.map((e) => `<circle cx="${W - R + 14}" cy="${e.yy}" r="4" fill="${e.s.color}"/><text x="${W - R + 23}" y="${e.yy + 4}" font-size="12" font-weight="600" fill="#0F172A">${e.s.name}</text>`).join('');
+  const hit = pts.map((p, i) => { const a = i ? (x(pts[i - 1].claims_in_memory) + x(p.claims_in_memory)) / 2 : L - 10, b = i < pts.length - 1 ? (x(p.claims_in_memory) + x(pts[i + 1].claims_in_memory)) / 2 : W - R + 8;
+    return `<rect data-curve="${i}" x="${a}" y="${T}" width="${b - a}" height="${H - T - B}" fill="transparent"/>`; }).join('');
+  const names = { room_rent: 'Room rent above the cap', missing_document: 'Required document missing', waiting_period: 'Pre-existing disease waiting period', insurer_query: 'Insurer pays after queries', none: 'Nothing wrong' };
+  const cats = Object.keys(pts[0].by_category).sort();
+  const td = (v, strong) => `<td class="py-1.5 px-3 text-right tabular-nums ${strong ? 'font-medium text-slate-900' : 'text-slate-600'}">${v}</td>`;
+  const table = `<table class="w-full max-w-3xl text-sm"><thead><tr class="text-left text-slate-500"><th class="py-1.5 pr-3 font-medium">Claims in memory</th>${pts.map((p) => `<th class="py-1.5 px-3 font-medium text-right">${p.claims_in_memory}</th>`).join('')}<th class="py-1.5 px-3 font-medium text-right">${nmLabel}</th></tr></thead><tbody>
+    ${S.map((s) => `<tr class="border-t border-slate-100"><td class="py-1.5 pr-3 text-slate-900 font-medium">${s.name} right</td>${pts.map((p) => td(p.score[s.key], true)).join('')}${td(nm[s.key])}</tr>`).join('')}
+    ${cats.map((c) => `<tr class="border-t border-slate-100"><td class="py-1.5 pr-3 text-slate-600">${esc(names[c] || c)} (of ${pts[0].by_category[c].claims}): risk, risk and reason</td>${pts.map((p) => td(`${p.by_category[c].risk}, ${p.by_category[c].risk_and_reason}`)).join('')}${td('')}</tr>`).join('')}</tbody></table>`;
+  $('curve-strip').innerHTML = `<div class="card p-5">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+      <h2 class="text-sm font-semibold text-slate-900">Learning curve</h2>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">${S.map((s) => `<span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-0.5 rounded" style="background:${s.color}"></span>${s.name}</span>`).join('')}<span class="inline-flex items-center gap-1.5"><svg width="18" height="4"><line x1="0" x2="18" y1="2" y2="2" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5 4"/></svg>${nmLabel}</span></div>
+    </div>
+    <p class="mt-1 text-sm text-slate-600">The same ${n} held-out claims, reviewed with memory holding 0, 10, 20, 40 and 60 past claims.</p>
+    <div class="relative mt-3 max-w-3xl">
+      <svg id="curve-svg" viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Line chart: held-out claims rated correctly against the number of claims in memory">
+        ${grid}${xTicks}
+        <text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#64748B">Claims in memory</text>
+        <text x="12" y="12" font-size="11" fill="#64748B">Claims correct, of ${n}</text>
+        ${series}${endLabels}
+        <line id="curve-cross" y1="${T}" y2="${H - B}" stroke="#94A3B8" stroke-width="1" visibility="hidden"/>
+        ${hit}
+      </svg>
+      <div id="curve-tip" class="hidden pointer-events-none absolute z-10 rounded-lg border border-slate-200 bg-white shadow-md px-3 py-2 text-xs text-slate-700 whitespace-nowrap"></div>
+    </div>
+    <details class="mt-2"><summary class="text-sm text-slate-700 flex items-center gap-2"><svg class="chev text-slate-400" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3.5 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Show the numbers</summary><div class="mt-3 overflow-x-auto">${table}</div></details>
+    <p class="mt-3 text-xs text-slate-500 max-w-3xl">One run per point on ${n} synthetic claims, so a difference of one or two claims is within the noise. The smaller memories hold the earliest claims by admission date. With fewer than 3 past claims recalled for an insurer, the review adds a general check; that rule was added after a first curve showed an empty memory scoring below no memory. Dashed lines: ${nmLabel.toLowerCase()}, ${nm.risk} on risk level and ${nm.risk_and_reason} on risk level and reason.</p>
+  </div>`;
+  const svg = $('curve-svg'), tip = $('curve-tip'), cross = $('curve-cross');
+  svg.addEventListener('mousemove', (e) => {
+    const r = e.target.closest('[data-curve]'); if (!r) return;
+    const p = pts[+r.dataset.curve], box = svg.getBoundingClientRect(), px = x(p.claims_in_memory) / W * box.width;
+    cross.setAttribute('x1', x(p.claims_in_memory)); cross.setAttribute('x2', x(p.claims_in_memory)); cross.setAttribute('visibility', 'visible');
+    tip.innerHTML = `<div class="font-semibold text-slate-900 mb-1">${p.claims_in_memory} claims in memory</div>${S.map((s) => `<div class="flex items-center gap-1.5"><span class="inline-block w-2 h-2 rounded-full" style="background:${s.color}"></span>${s.name}: <span class="font-semibold text-slate-900">${p.score[s.key]} of ${n}</span></div>`).join('')}`;
+    tip.classList.remove('hidden');
+    tip.style.left = `${Math.min(px + 12, box.width - 190)}px`; tip.style.top = '8px';
+  });
+  svg.addEventListener('mouseleave', () => { tip.classList.add('hidden'); cross.setAttribute('visibility', 'hidden'); });
+}
+
+// ---------------------------------------------------------------- today's worklist
+const riskBadge = (level) => {
+  const r = RISK[level];
+  if (!r) return `<span class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 px-2 py-0.5 text-xs font-medium whitespace-nowrap">Not reviewed</span>`;
+  return `<span class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${r.box} ${r.text}"><span class="w-1.5 h-1.5 rounded-full ${r.dot}"></span>${esc(r.label.split(' ')[0])}</span>`;
+};
+
+function setTab(tab) {
+  state.tab = tab;
+  $('view-claim').classList.toggle('hidden', tab !== 'claim');
+  $('view-worklist').classList.toggle('hidden', tab !== 'worklist');
+  document.querySelectorAll('[data-tab]').forEach((b) => {
+    const on = b.dataset.tab === tab;
+    b.setAttribute('aria-selected', on);
+    b.classList.toggle('border-accent-600', on); b.classList.toggle('text-slate-900', on);
+    b.classList.toggle('border-transparent', !on); b.classList.toggle('text-slate-500', !on);
+  });
+  if (tab === 'worklist') renderWorklist();
+}
+
+function renderWorklist() {
+  const el = $('view-worklist'), w = state.worklist, run = state.worklistRun;
+  if (w) $('tab-worklist-count').textContent = w.summary.pending;
+  if (!w) {
+    el.innerHTML = `<div class="card p-6 text-sm text-slate-600">${state.worklistError ? `<div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">The worklist could not be loaded. <span class="block text-xs mt-1 break-words">${esc(state.worklistError)}</span></div>` : 'Loading the worklist.'}</div>`;
+    return;
+  }
+  const s = w.summary, todo = s.pending - s.reviewed, any = s.reviewed > 0;
+  const stat = (value, label, tone = 'text-slate-900') => `<div class="card px-5 py-4"><div class="text-2xl font-semibold tabular-nums ${tone}">${value}</div><div class="mt-1 text-sm text-slate-600">${label}</div></div>`;
+  const pct = run ? Math.round(100 * run.done / Math.max(1, run.total)) : 0;
+  const rows = w.rows.map((r) => `<tr data-worklist-row="${esc(r.claim_id)}" tabindex="0" role="button" aria-label="Open ${esc(r.claim_id)}" class="border-t border-slate-100 align-top cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-accent-50">
+      <td class="py-3 pl-5 pr-3">${claimId(r.claim_id)}</td>
+      <td class="py-3 px-3 text-slate-800 whitespace-nowrap">${esc(r.patient_name)}</td>
+      <td class="py-3 px-3 text-slate-600">${esc(r.insurer)}</td>
+      <td class="py-3 px-3 text-slate-800">${esc(r.procedure)}</td>
+      <td class="py-3 px-3 text-right tabular-nums text-slate-800 whitespace-nowrap">${esc(rupees(r.amount))}</td>
+      <td class="py-3 px-3">${riskBadge(r.risk_level)}</td>
+      <td class="py-3 px-3 text-slate-700 max-w-[22rem]">${r.risk_level ? (r.primary_reason ? esc(r.primary_reason) : '<span class="text-slate-400">None found</span>') : ''}</td>
+      <td class="py-3 pl-3 pr-5 text-slate-700 max-w-[16rem]">${r.missing_documents.length ? r.missing_documents.map(esc).join('<br>') : (r.risk_level ? '<span class="text-slate-400">None</span>' : '')}</td>
+    </tr>`).join('');
+  const th = (t, cls = '') => `<th scope="col" class="py-2.5 px-3 font-medium ${cls}">${t}</th>`;
+  el.innerHTML = `
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-4">
+      <div>
+        <h2 class="text-lg font-semibold text-slate-900">Today's worklist</h2>
+        <p class="text-sm text-slate-600 mt-0.5">Every claim waiting to go out, reviewed against memory and sorted so the riskiest come first.</p>
+      </div>
+      <div class="flex items-center gap-3">
+        ${run ? `<div class="w-56" role="progressbar" aria-valuemin="0" aria-valuemax="${run.total}" aria-valuenow="${run.done}" aria-label="Reviews done">
+            <div class="text-xs text-slate-600 mb-1 tabular-nums">Reviewed ${run.done} of ${run.total}</div>
+            <div class="h-2 rounded-full bg-slate-200 overflow-hidden"><div class="h-full bg-accent-600 transition-all duration-500" style="width:${pct}%"></div></div>
+          </div>` : (todo === 0 ? `<span class="text-sm text-slate-500">All ${s.pending} reviewed</span>` : (any ? `<span class="text-sm text-slate-500 tabular-nums">${s.reviewed} of ${s.pending} reviewed</span>` : ''))}
+        <button id="worklist-run" type="button" ${run || todo === 0 ? 'disabled' : ''} class="rounded-lg bg-accent-600 hover:bg-accent-700 text-white text-sm font-semibold px-4 py-2 disabled:opacity-50 disabled:hover:bg-accent-600">${run ? 'Running reviews' : 'Run reviews'}</button>
+      </div>
+    </div>
+    ${state.worklistError ? `<div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">${esc(state.worklistError)}</div>` : ''}
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+      ${stat(s.pending, s.pending === 1 ? 'claim pending' : 'claims pending')}
+      ${stat(any ? s.high_risk : '&ndash;', any ? (s.high_risk === 1 ? 'is high risk' : 'are high risk') + (todo ? `, of the ${s.reviewed} reviewed` : '') : 'high risk: run the reviews to see', any && s.high_risk ? 'text-red-700' : 'text-slate-900')}
+      ${stat(any ? esc(rupees(s.high_risk_amount)) : '&ndash;', 'claimed on high-risk claims')}
+    </div>
+    <div class="card overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead><tr class="text-left text-slate-500 bg-slate-50/60">${th('Claim', 'pl-5')}${th('Patient')}${th('Insurer')}${th('Procedure')}${th('Amount claimed', 'text-right')}${th('Risk')}${th('Primary reason')}${th('Missing documents', 'pr-5')}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <p class="mt-3 text-xs text-slate-500 max-w-3xl">The rupee figure is the total amount claimed on the claims rated high risk. It is not money saved: a high-risk claim may still be paid, in full or in part. Select a row to open the claim with its review. Reviews are kept until the demo is reset.</p>`;
+}
+
+async function loadWorklist() {
+  try { state.worklist = await api('/api/worklist'); state.worklistError = null; }
+  catch (err) { state.worklistError = err.message; }
+  renderWorklist();
+}
+
+async function runWorklist() {
+  if (state.worklistRun || !state.worklist) return;
+  state.worklistError = null;
+  state.worklistRun = { done: state.worklist.summary.reviewed, total: state.worklist.summary.pending, failed: [] };
+  renderWorklist();
+  const run = state.worklistRun;
+  try {
+    const response = await fetch('/api/worklist/run', { method: 'POST' });
+    if (!response.ok || !response.body) throw new Error(`Request failed (${response.status})`);
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let buffer = '', result = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n'); buffer = lines.pop();
+      for (const line of lines.filter(Boolean)) {
+        const event = JSON.parse(line);
+        if (event.error) throw new Error(event.error);
+        if (event.result) { result = event.result; continue; }
+        const p = event.start || event.progress || event.failed;
+        run.done = p.done; run.total = p.total;
+        if (event.failed) run.failed.push(event.failed.claim_id);
+        if (event.progress) { const row = state.worklist.rows.find((r) => r.claim_id === p.claim_id); if (row) row.risk_level = p.risk_level; }
+        renderWorklist();
+      }
+    }
+    if (!result) throw new Error('The run ended without a result.');
+    state.worklist = result;
+    if (run.failed.length) state.worklistError = `${run.failed.length === 1 ? 'One review' : run.failed.length + ' reviews'} could not be completed (${run.failed.join(', ')}). Choose Run reviews to try again.`;
+    loadTrack();
+  } catch (err) {
+    state.worklistError = `The run did not finish: ${friendly(err.message)}`;
+    try { state.worklist = await api('/api/worklist'); } catch (_) { /* keep what is on screen */ }
+  }
+  state.worklistRun = null;
+  renderWorklist();
+}
+
+// Open a worklist claim in the single-claim view, with the review the worklist already holds.
+function openWorklistRow(id) {
+  const row = state.worklist && state.worklist.rows.find((r) => r.claim_id === id);
+  if (!row || state.reviewing) return;
+  if (!state.claims.some((c) => c.claim_id === id)) state.claims.unshift({ ...row.claim, logged: null });
+  Object.assign(state, { selectedId: id, review: row.review || null, reviewedClaim: row.review ? row.claim : null, error: null, draft: null });
+  setTab('claim');
+  renderClaimList(); renderClaimDetail(); renderReport();
+  if (state.insurers[row.insurer] && !state.insurers[row.insurer].error) renderInsurer(); else loadInsurer(row.insurer);
+  $('report').scrollIntoView({ block: 'start' });
 }
 
 // ---------------------------------------------------------------- actions
 function selectClaim(id) {
   if (state.reviewing || id === state.selectedId) return;
-  state.selectedId = id; state.review = null; state.reviewedClaim = null; state.error = null;
+  state.selectedId = id; state.review = null; state.reviewedClaim = null; state.error = null; state.draft = null;
   renderClaimList(); renderClaimDetail(); renderReport();
   const c = selected();
   if (state.insurers[c.insurer] && !state.insurers[c.insurer].error) renderInsurer(); else loadInsurer(c.insurer);
 }
 
 async function runReview() {
+  state.draft = null;
   const claim = selected();
   if (!claim || state.reviewing) return;
   Object.assign(state, { reviewing: true, review: null, error: null, steps: [], notices: [] });
   renderClaimList(); renderClaimDetail(); renderReport();
-  window.scrollTo({ top: 0, behavior: 'smooth' });  // the report sits at the top of the page
+  $('report').scrollIntoView({ behavior: 'smooth', block: 'start' });  // the report sits below the evaluation cards
   try {
     const response = await fetch('/api/review/stream', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ claim, use_memory: state.useMemory, sample: SAMPLE }) });
@@ -499,6 +811,7 @@ async function runReview() {
     }
     if (!result) throw new Error('The review ended without a result.');
     state.review = result; state.reviewedClaim = claim;
+    loadTrack();
   } catch (err) {
     state.error = err.message;
   }
@@ -519,9 +832,51 @@ function openModal(inner) {
   if (first) first.focus();
 }
 
+function openAppealModal(claim) {
+  const options = [['succeeded', 'Succeeded'], ['partly', 'Partly succeeded'], ['failed', 'Failed']], l = state.logged[claim.claim_id] || {};
+  openModal(`
+    <h2 class="text-lg font-semibold text-slate-900">Log the appeal result</h2>
+    <p class="text-sm text-slate-600 mt-1">${claimId(claim.claim_id)} &middot; ${esc(claim.insurer)}${l.reason ? ` &middot; ${esc(l.reason)}` : ''}</p>
+    <form id="appeal-form" class="mt-5 space-y-4">
+      <fieldset><legend class="text-sm font-medium text-slate-900 mb-2">How did the appeal or reply end?</legend>
+        <div class="grid grid-cols-3 gap-2">${options.map(([v, o], i) => `<label class="cursor-pointer">
+          <input type="radio" name="result" value="${v}" class="peer sr-only" ${i === 0 ? 'checked' : ''}>
+          <span class="block rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 text-center peer-checked:border-accent-500 peer-checked:bg-accent-50 peer-checked:text-accent-700 peer-checked:font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-accent-200">${o}</span></label>`).join('')}</div>
+      </fieldset>
+      <label class="block"><span class="text-sm font-medium text-slate-900">Approach used</span>
+        <textarea name="approach" rows="3" required placeholder="What the appeal or reply argued and what was enclosed"
+          class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-100"></textarea></label>
+      <div id="appeal-error"></div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button type="submit" class="rounded-lg bg-accent-600 hover:bg-accent-700 text-white text-sm font-semibold px-4 py-2 disabled:opacity-60 flex items-center gap-2">Save to memory</button>
+      </div>
+    </form>`);
+  $('appeal-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = new FormData(e.target), button = e.target.querySelector('button[type=submit]');
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner" style="border-color:rgba(255,255,255,.4);border-top-color:#fff"></span>Saving';
+    try {
+      const data = await post('/api/appeal-result', { claim, result: form.get('result'), approach: form.get('approach') });
+      closeModal();
+      if (data.logged) state.logged[claim.claim_id] = data.logged;
+      renderClaimDetail();
+      toast('Appeal result saved', `Later drafts for ${claim.insurer} will count this attempt and the approach used.`);
+    } catch (err) {
+      button.disabled = false; button.textContent = 'Save to memory';
+      $('appeal-error').innerHTML = `<div class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">The result could not be saved. Nothing was changed; try again. <span class="block text-xs mt-1 break-words">${esc(err.message)}</span></div>`;
+    }
+  });
+}
+
 function openOutcomeModal(claim) {
   const options = ['Approved', 'Approved after query', 'Partially approved', 'Denied'];
   openModal(`
+    <div class="mb-4 inline-flex rounded-lg border border-slate-200 p-0.5 text-sm">
+      <span class="rounded-md bg-slate-900 text-white font-medium px-3 py-1">Insurer's decision</span>
+      <button type="button" id="switch-to-appeal" class="rounded-md text-slate-600 hover:text-slate-900 font-medium px-3 py-1">Appeal result</button>
+    </div>
     <h2 class="text-lg font-semibold text-slate-900">Log the insurer's decision</h2>
     <p class="text-sm text-slate-600 mt-1">${claimId(claim.claim_id)} &middot; ${esc(claim.procedure)} &middot; ${esc(claim.insurer)}</p>
     <form id="outcome-form" class="mt-5 space-y-4">
@@ -549,11 +904,24 @@ function openOutcomeModal(claim) {
     button.innerHTML = '<span class="spinner" style="border-color:rgba(255,255,255,.4);border-top-color:#fff"></span>Saving and updating what we know';
     try {
       const data = await post('/api/outcome', { claim, outcome: form.get('outcome'), denial_reason: form.get('denial_reason'), fix_applied: form.get('fix_applied') });
-      closeModal();
+      state.logged[claim.claim_id] = { outcome: String(form.get('outcome')), reason: String(form.get('denial_reason') || '').trim(), appeal: null };
+      renderClaimDetail();
+      if (needsResponse(state.logged[claim.claim_id])) openModal(`
+        <h2 class="text-lg font-semibold text-slate-900">Saved to memory</h2>
+        <p class="text-sm text-slate-600 mt-2">${claimId(claim.claim_id)} is logged as ${esc(String(form.get('outcome')).toLowerCase())}. The agent can draft ${/query/i.test(form.get('outcome')) ? 'a reply to the query' : 'an appeal'} based on what has worked with ${esc(claim.insurer)} before.</p>
+        <div class="flex items-center justify-end gap-2 mt-5">
+          <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Not now</button>
+          <button type="button" id="draft-from-result" data-claim-id="${esc(claim.claim_id)}" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2">Draft response</button>
+        </div>`);
+      else closeModal();
       setCount(data.count);
       state.insurers[claim.insurer] = { summary: data.summary, recent: data.recent };
       renderInsurer();
-      toast('Learned from this outcome', `${claim.claim_id} (${String(form.get('outcome')).toLowerCase()}) is now in memory for ${claim.insurer}.`);
+      renderTrack(data.track);
+      const p = data.prediction || {};
+      if (p.matched === false && p.risk_matched) toast('Right risk, wrong reason: lesson saved', `The review rated ${claim.claim_id} ${p.predicted} risk, but for a different reason than the insurer gave. The lesson is now in memory for ${claim.insurer}.`);
+      else if (p.matched === false) toast('Prediction was wrong: lesson saved', `The review said ${p.predicted} risk for ${claim.claim_id}; it was ${String(form.get('outcome')).toLowerCase()}. The lesson is now in memory for ${claim.insurer}.`);
+      else toast('Learned from this outcome', `${claim.claim_id} (${String(form.get('outcome')).toLowerCase()}) is now in memory for ${claim.insurer}.${p.matched ? ' It matched the prediction.' : ''}`);
     } catch (err) {
       button.disabled = false; button.textContent = 'Save to memory';
       $('outcome-error').innerHTML = `<div class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">The outcome could not be saved. Nothing was changed; try again. <span class="block text-xs mt-1 break-words">${esc(err.message)}</span></div>`;
@@ -564,7 +932,7 @@ function openOutcomeModal(claim) {
 function openResetModal() {
   openModal(`
     <h2 class="text-lg font-semibold text-slate-900">Reset the demo?</h2>
-    <p class="text-sm text-slate-600 mt-2">This removes any decisions logged for the demo claims (CLM-2001 to CLM-2007) from memory and clears the saved insurer summaries. The 60 past claims are not touched.</p>
+    <p class="text-sm text-slate-600 mt-2">This removes any decisions logged for the demo and worklist claims, the lessons learned from them, any appeal results and the saved predictions, and clears the saved insurer summaries and the worklist reviews. The 60 past claims are not touched.</p>
     <div id="reset-error" class="mt-3"></div>
     <div class="flex items-center justify-end gap-2 mt-5">
       <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
@@ -576,7 +944,13 @@ function openResetModal() {
       const data = await post('/api/reset', {});
       closeModal();
       setCount(data.count);
-      Object.assign(state, { insurers: {}, review: null, reviewedClaim: null, error: null });
+      renderTrack(data.track);
+      Object.assign(state, { insurers: {}, review: null, reviewedClaim: null, error: null, logged: {}, draft: null });
+      state.claims = state.claims.filter((c) => !/^CLM-5\d{3}$/.test(c.claim_id));  // worklist claims opened in this view
+      if (!selected() && state.claims.length) state.selectedId = state.claims[0].claim_id;
+      loadWorklist();
+      renderClaimList();
+      renderClaimDetail();
       renderReport();
       const c = selected(); if (c) loadInsurer(c.insurer);
       toast('Demo reset', `${data.deleted.length ? `Removed ${data.deleted.join(', ')}. ` : ''}Memory holds ${data.count} claims.`);
@@ -600,9 +974,16 @@ function setMemory(on) {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('button, [data-close]');
   if (!t) return;
-  if (t.dataset.claim) selectClaim(t.dataset.claim);
+  if (t.dataset.tab) setTab(t.dataset.tab);
+  else if (t.id === 'worklist-run') runWorklist();
+  else if (t.dataset.claim) selectClaim(t.dataset.claim);
   else if (t.id === 'review-btn' || t.id === 'retry-btn') runReview();
   else if (t.id === 'log-from-claim') openOutcomeModal(selected());
+  else if (t.id === 'switch-to-appeal' || t.id === 'appeal-from-claim') openAppealModal(selected());
+  else if (t.id === 'draft-from-claim' || t.id === 'draft-retry') runDraft(selected());
+  else if (t.id === 'draft-from-result') { const c = state.claims.find((x) => x.claim_id === t.dataset.claimId); closeModal(); runDraft(c); }
+  else if (t.id === 'draft-close') { state.draft = null; renderReport(); }
+  else if (t.id === 'draft-copy') { const box = $('draft-text'); navigator.clipboard.writeText(box.value).then(() => { t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy'; }, 1600); }).catch(() => { box.select(); document.execCommand('copy'); t.textContent = 'Copied'; }); }
   else if (t.id === 'log-from-report') openOutcomeModal(state.reviewedClaim || selected());
   else if (t.id === 'memory-toggle') { if (!state.reviewing) setMemory(!state.useMemory); }
   else if (t.id === 'reset-open') openResetModal();
@@ -614,18 +995,24 @@ document.addEventListener('click', (e) => {
   }
 });
 
+$('view-worklist').addEventListener('click', (e) => { const row = e.target.closest('[data-worklist-row]'); if (row) openWorklistRow(row.dataset.worklistRow); });
+$('view-worklist').addEventListener('keydown', (e) => { const row = e.target.closest('[data-worklist-row]'); if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openWorklistRow(row.dataset.worklistRow); } });
+
 (async function init() {
   if (SAMPLE) $('sample-banner').classList.remove('hidden');
   renderReport();
   try {
     state.claims = await api('/api/claims');
+    state.claims.forEach((c) => { if (c.logged) state.logged[c.claim_id] = c.logged; });
   } catch (err) {
     $('report').innerHTML = `<div class="card p-6"><div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">The claims could not be loaded. Check that the server is running, then reload the page.</div></div>`;
     return;
   }
   renderClaimList();
   if (state.claims.length) selectClaim(state.claims[0].claim_id);
-  api('/api/stats').then((s) => { state.defaultModel = s.model; renderFooter(); setCount(s.count); renderEval(s.eval); }).catch(() => setCount(null));
+  api('/api/stats').then((s) => { state.defaultModel = s.model; renderFooter(); setCount(s.count); renderEval(s.eval); renderCurve(s.curve); }).catch(() => setCount(null));
+  loadTrack();
+  loadWorklist();
 })();
 </script>
 </body>

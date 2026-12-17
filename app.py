@@ -123,20 +123,24 @@ with toggle_col:
     use_memory = st.toggle("Use memory", value=True, key="use_memory",
                            help="Off: the model reviews the claim with no knowledge of past claims.")
 
-eval_file = ROOT / "data" / "eval.json"
+eval_file = ROOT / "data" / "eval_v2.json"
 if eval_file.exists():
     report = json.loads(eval_file.read_text(encoding="utf-8"))
-    total, score = report["claims"], report["score"]
-    with st.expander(f"Held-out test: {score['memory_on']} of {total} with memory, "
-                     f"{score['memory_off']} of {total} without"):
-        names = {"cardiac_docs": "Missing cardiac documents", "room_rent": "Room rent cap",
-                 "ped_waiting": "Pre-existing waiting period", "slow_lenient": "Lenient but slow",
-                 "clean": "Clean approval"}
-        st.table([{"Pattern": names.get(pattern, pattern), "Claims": p["claims"],
-                   "Correct with memory": p["memory_on"], "Correct without memory": p["memory_off"]}
-                  for pattern, p in sorted(report["by_pattern"].items())])
-        st.caption(f"{total} new synthetic claims the agent had never seen, not stored in memory. "
-                   "A review counts as correct when its risk level matches the pattern the claim was built with.")
+    total, risk, both = report["claims"], report["score"]["risk"], report["score"]["risk_and_reason"]
+    with st.expander(f"Held-out test: risk level right on {risk['memory_on']} of {total} with memory, "
+                     f"{risk['memory_off']} of {total} without. Risk level and reason both right on "
+                     f"{both['memory_on']} of {total} with memory, {both['memory_off']} of {total} without."):
+        names = {"room_rent": "Room rent above the cap", "missing_document": "Required document missing",
+                 "waiting_period": "Pre-existing disease waiting period",
+                 "insurer_query": "Insurer pays after queries", "none": "Nothing wrong"}
+        st.table([{"What the claim was built with": names.get(key, key), "Claims": p["claims"],
+                   "Risk, with memory": p["risk"]["memory_on"], "Risk, without": p["risk"]["memory_off"],
+                   "Risk and reason, with memory": p["risk_and_reason"]["memory_on"],
+                   "Risk and reason, without": p["risk_and_reason"]["memory_off"]}
+                  for key, p in sorted(report["by_category"].items())])
+        st.caption(f"{total} new synthetic claims the agent had never seen, not stored in memory, reviewed by "
+                   f"{report.get('model', 'the model')}. A fixed rule written before the run decides whether "
+                   "the review's first listed reason matches the expected one.")
 
 st.divider()
 left, centre, right = st.columns([3, 4, 3], gap="large")

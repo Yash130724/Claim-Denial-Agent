@@ -113,7 +113,7 @@ def main():
                     timestamp=f"{c['admission_date']}T10:00:00+05:30",
                     tags=[c["insurer"]],
                     # comes back on every recalled fact, so the agent need not guess the outcome from wording
-                    metadata={"claim_id": c["claim_id"], "outcome": c["outcome"]},
+                    metadata={"claim_id": c["claim_id"], "outcome": c["outcome"], "procedure": c["procedure"]},
                 )
                 print(f"[{n}/{len(todo)}] retained {c['claim_id']} ({c['insurer']}, {c['outcome']}) "
                       f"in {time.perf_counter() - t0:.1f}s")

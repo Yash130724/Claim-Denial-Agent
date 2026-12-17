@@ -88,8 +88,8 @@ def main():
     rows = []
     for claim in claims:
         expected = EXPECTED_RISK[claim["expected_pattern"]]
-        on = brief(review_claim(claim, use_memory=True, status=lambda m: print(f"    {m}")), expected)
-        off = brief(review_claim(claim, use_memory=False), expected)
+        on = brief(review_claim(claim, use_memory=True, status=lambda m: print(f"    {m}"), save=False), expected)
+        off = brief(review_claim(claim, use_memory=False, save=False), expected)
         rows.append({"claim": claim, "expected_pattern": claim["expected_pattern"], "expected_risk": expected,
                      "memory_on": on, "memory_off": off})
         print(f"{claim['claim_id']}  {claim['expected_pattern']:13} expected {expected:7} "

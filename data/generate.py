@@ -464,6 +464,36 @@ def build_implant_demo(names):
     return claims
 
 
+# A cardiac device procedure used only by CLM-2009. It is kept out of CARDIAC so that the random
+# choices behind every other claim (past, demo and held-out) stay exactly as they were.
+ICD_ROW = ("Implantable cardioverter defibrillator (ICD) implantation",
+           "Recurrent ventricular tachycardia", 350000, 600000, 3, 5, 45, 75, None)
+ICD_DOCS = ["Holter and ECG report", "ICD invoice with sticker", "2D echo report", "Cardiologist's indication note"]
+PROCEDURE_RANGE[ICD_ROW[0]] = (ICD_ROW[2], ICD_ROW[3])
+
+
+def build_lesson_demo(names):
+    """Three demo claims for learning from a wrong prediction: Dhruvtara cardiac device claims with the
+    2D echo report missing. CLM-2008 (pacemaker) is reviewed, then logged as denied in the demo;
+    CLM-2009 (ICD) and CLM-2010 (a second pacemaker claim, another patient) have the same gap.
+    The notes do not mention the gap. Own random stream; CLM-2010 is built last so the others stay the same.
+    """
+    rng = random.Random(SEED + 2008)
+    cardiac = {row[0]: row for row in CARDIAC}
+    plan = [("CLM-2008", cardiac["Permanent pacemaker implantation (dual chamber)"], date(2026, 12, 17)),
+            ("CLM-2009", ICD_ROW, date(2026, 12, 18)),
+            ("CLM-2010", cardiac["Permanent pacemaker implantation (dual chamber)"], date(2026, 12, 19))]
+    claims = []
+    for claim_id, row, admission in plan:
+        claim = build_claim(rng, names, claim_id, "cardiac_docs", "clean", CLAIM_TYPES[0], admission, row=row)
+        if row is ICD_ROW:
+            claim["documents_attached"] += ICD_DOCS  # build_claim only adds documents for CARDIAC procedures
+        claim["documents_attached"] = [d for d in claim["documents_attached"] if d != "2D echo report"]
+        claim["expected_pattern"] = "lesson_docs"
+        claims.append(claim)
+    return claims
+
+
 # ---------------------------------------------------------------- Groq: wording only
 
 SYSTEM_PROMPT = """You write two short text fields for synthetic health insurance claim records at a private hospital in India. Everything is fictional.
@@ -623,6 +653,11 @@ def validate_all(past, demo):
                 fail(c, "implant demo claim must be a Vatsalya joint replacement")
             if any("implant" in d.lower() for d in c["documents_attached"]):
                 fail(c, "implant demo claim must not have the implant invoice attached")
+        if c.get("expected_pattern") == "lesson_docs":
+            if c["insurer"] != CARDIAC_INSURER or not re.search(r"pacemaker|defibrillator", c["procedure"], re.I):
+                fail(c, "lesson demo claim must be a Dhruvtara cardiac device claim")
+            if any("echo" in d.lower() for d in c["documents_attached"]) or "echo" in c["notes"].lower():
+                fail(c, "lesson demo claim must not have the 2D echo report attached or mentioned in notes")
 
     for c in past:
         amount, paid, share, deduction = c["amount"], c["amount_paid"], c["patient_share"], c["first_pass_deduction"]
@@ -678,7 +713,7 @@ def main():
     names = make_names(rng, 400)  # more than needed, so gendered procedures always find a match
 
     past = build_past(rng, names)
-    demo = build_demo(rng, names) + build_implant_demo(names)
+    demo = build_demo(rng, names) + build_implant_demo(names) + build_lesson_demo(names)
     demo = strip_internal(demo)
     if demo_only:
         past = json.loads((DATA_DIR / "claims.json").read_text(encoding="utf-8"))
