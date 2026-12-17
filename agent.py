@@ -2,14 +2,18 @@
 
 review_claim(claim, use_memory=True) -> dict
 log_outcome(claim, outcome)          -> retains the result so the agent learns from it
+insurer_summary(insurer)             -> cached "what we've learned about this insurer"
+claims_learned()                     -> how many claims are in memory
 
 Hindsight does the remembering and the reasoning (recall + reflect).
 Groq only formats the final answer as JSON.
 """
 
+import inspect
 import json
 import os
 import re
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -18,18 +22,23 @@ from dotenv import load_dotenv
 from groq import Groq
 from hindsight_client import Hindsight
 
-load_dotenv(Path(__file__).parent / ".env")
+ROOT = Path(__file__).parent
+load_dotenv(ROOT / ".env")
 
 BANK_ID = "city-hospital"
-MODEL = "openai/gpt-oss-120b"
+# Groq's free tier allows 100 requests a day per model, so fall back down this list when one runs out.
+# Set GROQ_MODEL in .env to put a different model first.
+MODELS = [m for m in dict.fromkeys([os.getenv("GROQ_MODEL"), "openai/gpt-oss-120b", "openai/gpt-oss-20b"]) if m]
+_exhausted = set()  # models that hit their daily cap in this process
 MAX_CITED_CLAIMS = 8
 MAX_PROMPT_TOKENS = 2000
 IST = timezone(timedelta(hours=5, minutes=30))
 RISK_LEVELS = ("low", "medium", "high")
+SUMMARY_CACHE_FILE = ROOT / ".cache" / "insurer_summaries.json"
 
 OUTPUT_RULES = """Return one JSON object with exactly these keys:
-- "risk_level": "high" if the claim is likely to be denied, or to take a proportionate deduction or any deduction of roughly 10% of the claim or more; "medium" if it is likely to be paid in full or nearly so, but only after queries or delay; "low" if it is likely to be approved cleanly.
-- "likely_reasons": list of short strings, why the insurer may deny, reduce or query it (empty if none).
+- "risk_level": "high" if the claim is likely to be denied, or to take a proportionate deduction or any deduction of roughly 10%% of the claim or more; "medium" if it is likely to be paid in full or nearly so, but only after queries or delay; "low" if it is likely to be approved cleanly.
+- "likely_reasons": list of {"reason": short string, "claim_ids": [...]}, why the insurer may deny, reduce or query it (empty if none). %s
 - "fixes": list of short strings, what the billing desk should do before submitting.
 - "missing_items": list of documents or facts missing from this claim (empty if none).
 - "cited_claims": list of {"claim_id": "...", "reason": "one line on why this past claim is relevant"}.
@@ -40,12 +49,14 @@ SYSTEM_WITH_MEMORY = (
     "You format a pre-submission review of a health insurance claim for an Indian hospital billing desk. "
     "You are given the new claim, reasoning drawn from the hospital's memory of past claims, and the past "
     "claims themselves. Base the answer only on that material; cite only claim IDs listed under PAST CLAIMS.\n\n"
-    + OUTPUT_RULES
+    + OUTPUT_RULES % ('"claim_ids" lists the PAST CLAIMS that show this reason; a reason with no '
+                      "backing past claim is discarded, so give only reasons the past claims support.")
 )
 SYSTEM_NO_MEMORY = (
     "You review a health insurance claim for an Indian hospital billing desk before it is submitted. "
     "You have no history of past claims with this insurer, so judge from the claim details and general "
-    "knowledge only. \"cited_claims\" must be an empty list.\n\n" + OUTPUT_RULES
+    "knowledge only. \"cited_claims\" must be an empty list.\n\n"
+    + OUTPUT_RULES % '"claim_ids" must be an empty list.'
 )
 
 
@@ -83,6 +94,51 @@ def _hindsight():
         base_url=os.getenv("HINDSIGHT_BASE_URL", "https://api.hindsight.ai"),
         api_key=os.environ["HINDSIGHT_API_KEY"],
     )
+
+
+def claims_learned(bank_id=BANK_ID):
+    """Number of claims retained in the bank (one document per claim)."""
+    with _hindsight() as client:
+        return client.list_documents(bank_id, limit=1).total
+
+
+def recent_outcomes(insurer, limit=3, bank_id=BANK_ID):
+    """The latest outcomes the desk logged for one insurer, newest first.
+
+    Read straight from the bank's documents, so a new outcome shows up as soon as it is saved.
+    Returns [{"claim_id", "outcome", "reason", "logged_at"}, ...].
+    """
+    with _hindsight() as client:
+        page = client.list_documents(bank_id, tags=[insurer], tags_match="any_strict", limit=100)
+    logged = []
+    for doc in page.items:
+        meta = (doc.retain_params or {}).get("metadata") or {}
+        if meta.get("source") == "logged":
+            logged.append({"claim_id": doc.id, "outcome": meta.get("outcome", ""),
+                           "reason": meta.get("reason", ""), "logged_at": doc.updated_at or doc.created_at})
+    logged.sort(key=lambda d: d["logged_at"] or "", reverse=True)
+    return logged[:limit]
+
+
+def delete_claims(claim_ids, bank_id=BANK_ID):
+    """Delete claims from the bank by ID (used by reset_demo.py). Returns the IDs actually deleted."""
+    wanted, deleted = set(claim_ids), []
+    with _hindsight() as client:
+        page = client.list_documents(bank_id, limit=500)
+        for doc in page.items:
+            if doc.id in wanted:
+                call = client.documents.delete_document(bank_id, doc.id)
+                if inspect.isawaitable(call):  # the low-level API is async; run it the way the client does
+                    sys.modules[Hindsight.__module__]._run_async(call)
+                deleted.append(doc.id)
+    return sorted(deleted)
+
+
+def clear_summary_cache():
+    """Forget the cached insurer summaries, in memory and on disk."""
+    global _summaries
+    _summaries = None
+    SUMMARY_CACHE_FILE.unlink(missing_ok=True)
 
 
 def _clean(text):
@@ -148,23 +204,80 @@ def _estimate_tokens(text):
     return int(len(text) / 3.3)  # deliberately conservative
 
 
-def _build_memory_prompt(claim, reflect_text, past_claims, insights):
+def _build_memory_prompt(claim, reflect_text, past_claims, summary_text):
     """Assemble the Groq prompt and trim it until it fits under MAX_PROMPT_TOKENS."""
-    fact_chars, reflect_chars, insight_count = 280, 1500, 4
+    fact_chars, reflect_chars, summary_chars = 280, 1500, 600
     while True:
         past = "\n".join(
             f"- {c['claim_id']} [{c['outcome']}]: {' '.join(c['facts'])[:fact_chars]}" for c in past_claims
         ) or "(none recalled)"
-        notes = "\n".join(f"- {i[:200]}" for i in insights[:insight_count]) or "(none)"
         user = (
             f"NEW CLAIM\n{claim_summary(claim)}\n\n"
             f"REASONING FROM MEMORY\n{reflect_text[:reflect_chars]}\n\n"
             f"PAST CLAIMS WITH THIS INSURER\n{past}\n\n"
-            f"INSURER INSIGHTS\n{notes}"
+            f"WHAT WE HAVE LEARNED ABOUT THIS INSURER\n{summary_text[:summary_chars] or '(nothing yet)'}"
         )
         if _estimate_tokens(SYSTEM_WITH_MEMORY + user) <= MAX_PROMPT_TOKENS or fact_chars <= 120:
             return user
-        fact_chars, reflect_chars, insight_count = fact_chars - 40, reflect_chars - 250, max(1, insight_count - 1)
+        fact_chars, reflect_chars, summary_chars = fact_chars - 40, reflect_chars - 250, max(150, summary_chars - 150)
+
+
+# ---------------------------------------------------------------- per-insurer summary (cached reflect)
+
+_summaries = None  # {"bank|insurer": {"text": ..., "updated_at": ...}}
+_summaries_stamp = None  # the cache file's modified time when we last read it
+
+
+def _cache_stamp():
+    try:
+        return SUMMARY_CACHE_FILE.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def _load_summaries():
+    """Load the cache, and reload it if the file changed or was deleted (e.g. by reset_demo.py)."""
+    global _summaries, _summaries_stamp
+    stamp = _cache_stamp()
+    if _summaries is None or stamp != _summaries_stamp:
+        try:
+            _summaries = json.loads(SUMMARY_CACHE_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _summaries = {}
+        _summaries_stamp = stamp
+    return _summaries
+
+
+def insurer_summary(insurer, refresh=False, bank_id=BANK_ID):
+    """What memory says about one insurer: denial patterns and fixes that worked.
+
+    One reflect call per insurer, cached in memory and in .cache/ so restarts are instant.
+    log_outcome refreshes it. Returns {"text", "updated_at"}.
+    """
+    cache = _load_summaries()
+    key = f"{bank_id}|{insurer}"
+    if refresh or key not in cache:
+        with _hindsight() as client:
+            reflected = client.reflect(
+                bank_id=bank_id,
+                query=(
+                    f"Summarise what our past claims show about {insurer} for the billing desk. "
+                    "Use short bullet points under three headings: 'Denial and deduction patterns', "
+                    "'Fixes that worked', and 'What gets approved cleanly'. Name the claim IDs behind "
+                    "each point. Keep it under 180 words."
+                ),
+                budget="low", tags=[insurer], tags_match="any_strict",
+            )
+        cache[key] = {"text": (reflected.text or "").strip(),
+                      "updated_at": datetime.now(IST).isoformat(timespec="seconds")}
+        try:
+            SUMMARY_CACHE_FILE.parent.mkdir(exist_ok=True)
+            SUMMARY_CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+            global _summaries_stamp
+            _summaries_stamp = _cache_stamp()
+        except OSError:
+            pass  # the in-memory copy is enough to keep going
+    return cache[key]
 
 
 # ---------------------------------------------------------------- Groq: formatting only
@@ -173,10 +286,13 @@ def _build_memory_prompt(claim, reflect_text, past_claims, insights):
 def _groq_call(client, messages, json_mode, status):
     """One Groq call. Waits out rate limits, telling the UI each time."""
     kwargs = {"response_format": {"type": "json_object"}} if json_mode else {}
-    for _ in range(5):
+    for _ in range(6):
+        model = next((m for m in MODELS if m not in _exhausted), None)
+        if model is None:
+            raise RuntimeError("every Groq model has hit its daily request limit")
         try:
             response = client.chat.completions.create(
-                model=MODEL, messages=messages, temperature=0.2,
+                model=model, messages=messages, temperature=0.2,
                 max_completion_tokens=1200, reasoning_effort="low", **kwargs,
             )
             return response.choices[0].message.content or "", response.usage
@@ -185,32 +301,61 @@ def _groq_call(client, messages, json_mode, status):
                 raise
             headers = getattr(getattr(exc, "response", None), "headers", {}) or {}
             try:
-                wait = min(60.0, float(headers.get("retry-after", 20)) + 1)
+                wait = float(headers.get("retry-after", 20)) + 1
             except ValueError:
                 wait = 20.0
-            _say(status, f"rate limited, retrying in {wait:.0f}s")
+            if wait > 30:  # a long wait means the daily cap, not the per-minute one: use the next model
+                _exhausted.add(model)
+                _say(status, f"Rate limited on {model}, retrying with the next model")
+                continue
+            _say(status, f"Rate limited, retrying in {wait:.0f}s")
             time.sleep(wait)
     raise RuntimeError("Groq is still rate limited after several waits")
 
 
-def _check_answer(data, allowed_ids):
+def _check_answer(data, allowed_ids, require_backing):
+    """Validate Groq's JSON. With memory on, a likely reason must be backed by a recalled claim."""
     if not isinstance(data, dict) or str(data.get("risk_level", "")).lower() not in RISK_LEVELS:
         raise ValueError("risk_level missing or not low/medium/high")
     answer = {"risk_level": data["risk_level"].lower()}
-    for key in ("likely_reasons", "fixes", "missing_items"):
+
+    reasons, dropped = [], []
+    for item in data.get("likely_reasons") or []:
+        if isinstance(item, dict):
+            text = str(item.get("reason", "")).strip()
+            ids = [i for i in item.get("claim_ids") or [] if i in allowed_ids]  # drop invented IDs
+        else:
+            text, ids = str(item).strip(), []
+        if not text:
+            continue
+        if require_backing and not ids:
+            dropped.append(text)  # not supported by any past claim from this insurer
+        else:
+            reasons.append({"reason": text, "claim_ids": ids})
+    answer["likely_reasons"] = reasons
+    answer["dropped_reasons"] = dropped
+
+    for key in ("fixes", "missing_items"):
         value = data.get(key) or []
         if isinstance(value, str):
             value = [value]
         answer[key] = [str(v) for v in value]
+
     cited = []
     for item in data.get("cited_claims") or []:
-        if isinstance(item, dict) and item.get("claim_id") in allowed_ids:  # drop invented IDs
+        if isinstance(item, dict) and item.get("claim_id") in allowed_ids:
             cited.append({"claim_id": item["claim_id"], "reason": str(item.get("reason", ""))})
+    listed = {c["claim_id"] for c in cited}
+    for reason in reasons:  # every claim that backs a reason is shown as a citation
+        for claim_id in reason["claim_ids"]:
+            if claim_id not in listed:
+                listed.add(claim_id)
+                cited.append({"claim_id": claim_id, "reason": reason["reason"]})
     answer["cited_claims"] = cited
     return answer
 
 
-def format_with_groq(system, user, allowed_ids, status=None):
+def format_with_groq(system, user, allowed_ids, require_backing, status=None):
     """JSON mode, one retry, then a plain-text fallback. Returns (answer or None, prompt_tokens)."""
     client = Groq(max_retries=0)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -221,7 +366,7 @@ def format_with_groq(system, user, allowed_ids, status=None):
             prompt_tokens = getattr(usage, "prompt_tokens", None)
             if not json_mode:
                 text = text[text.index("{"): text.rindex("}") + 1]
-            return _check_answer(json.loads(text), allowed_ids), prompt_tokens
+            return _check_answer(json.loads(text), allowed_ids, require_backing), prompt_tokens
         except Exception as exc:
             _say(status, f"Groq {label} failed ({type(exc).__name__}), trying again")
     return None, prompt_tokens
@@ -233,16 +378,17 @@ def format_with_groq(system, user, allowed_ids, status=None):
 def review_claim(claim, use_memory=True, status=None):
     """Review a claim before submission.
 
-    status: optional callable(str) the UI can pass to show progress, e.g. "rate limited, retrying in 12s".
+    status: optional callable(str) the UI can pass to show progress, e.g. "Rate limited, retrying in 12s".
     Returns risk_level, likely_reasons, fixes, missing_items, cited_claims, plus the evidence behind them.
     """
     started = time.perf_counter()
-    result = {"claim_id": claim["claim_id"], "used_memory": use_memory, "insurer_insights": [],
-              "past_claims": [], "reasoning": "", "timings": {}}
+    result = {"claim_id": claim["claim_id"], "insurer": claim["insurer"], "used_memory": use_memory,
+              "insurer_summary": None, "past_claims": [], "reasoning": "", "timings": {}}
 
     if not use_memory:
-        _say(status, "Asking Groq without memory")
-        answer, tokens = format_with_groq(SYSTEM_NO_MEMORY, f"NEW CLAIM\n{claim_summary(claim)}", set(), status)
+        _say(status, "Writing the report (no memory used)")
+        answer, tokens = format_with_groq(SYSTEM_NO_MEMORY, f"NEW CLAIM\n{claim_summary(claim)}", set(),
+                                          require_backing=False, status=status)
     else:
         insurer = claim["insurer"]
         query = (
@@ -251,23 +397,18 @@ def review_claim(claim, use_memory=True, status=None):
             f"policy {claim['policy_age_months']} months old: past denials, deductions, queries and approvals"
         )
         with _hindsight() as client:
-            _say(status, f"Recalling past {insurer} claims")
+            _say(status, f"Recalling past claims with {insurer}")
             t0 = time.perf_counter()
             recalled = client.recall(bank_id=BANK_ID, query=query, budget="mid",
                                      tags=[insurer], tags_match="any_strict")
             result["timings"]["recall_s"] = round(time.perf_counter() - t0, 1)
-
-            facts = [r for r in recalled.results if r.type in ("world", "experience") and r.document_id]
-            seen = set()
-            for r in recalled.results:
-                text = _clean(r.text)
-                # observations that restate a single claim add nothing; keep cross-claim ones
-                if r.type == "observation" and text not in seen and not text.startswith("Claim CLM-"):
-                    seen.add(text)
-                    result["insurer_insights"].append(text)
+            # observations carry no document_id, so only world and experience facts can be cited
+            # ... and never the claim under review itself, if its outcome was logged earlier
+            facts = [r for r in recalled.results if r.type in ("world", "experience")
+                     and r.document_id and r.document_id != claim["claim_id"]]
             result["past_claims"] = group_past_claims(facts)
 
-            _say(status, "Reasoning over memory")
+            _say(status, f"Reasoning over {len(result['past_claims'])} past claims")
             t0 = time.perf_counter()
             reflected = client.reflect(
                 bank_id=BANK_ID,
@@ -277,33 +418,43 @@ def review_claim(claim, use_memory=True, status=None):
                     "reduced or denied, and why? What is missing from it, and which fixes worked before? "
                     "A past denial reason applies only if this claim has the same gap: compare its documents "
                     "and facts with what the denied claims lacked and with what the approved claims had. "
-                    "If it already has everything, say it should be approved. Name the past claim IDs you rely on."
+                    "If it already has everything, say it should be approved. Name the past claim IDs you rely on. "
+                    f"Rely only on other claims: ignore any earlier record of {claim['claim_id']} itself."
                 ),
                 budget="low", tags=[insurer], tags_match="any_strict",
             )
             result["reasoning"] = reflected.text or ""
             result["timings"]["reflect_s"] = round(time.perf_counter() - t0, 1)
 
-        _say(status, "Formatting the answer")
-        user = _build_memory_prompt(claim, result["reasoning"], result["past_claims"], result["insurer_insights"])
+        t0 = time.perf_counter()
+        result["insurer_summary"] = insurer_summary(insurer)  # cached after the first call per insurer
+        result["timings"]["summary_s"] = round(time.perf_counter() - t0, 1)
+
+        _say(status, "Writing the report")
+        user = _build_memory_prompt(claim, result["reasoning"], result["past_claims"],
+                                    result["insurer_summary"]["text"])
         allowed = {c["claim_id"] for c in result["past_claims"]}
-        answer, tokens = format_with_groq(SYSTEM_WITH_MEMORY, user, allowed, status)
+        answer, tokens = format_with_groq(SYSTEM_WITH_MEMORY, user, allowed, require_backing=True, status=status)
 
     if answer is None:  # Groq failed three times: still give the desk something usable
-        answer = {"risk_level": "medium", "likely_reasons": [], "fixes": [], "missing_items": [],
+        answer = {"risk_level": "medium", "likely_reasons": [], "dropped_reasons": [], "fixes": [],
+                  "missing_items": [],
                   "cited_claims": [{"claim_id": c["claim_id"], "reason": c["facts"][0][:160]}
                                    for c in result["past_claims"]]}
         result["formatting_failed"] = True
-        _say(status, "Could not format the answer; showing the raw reasoning instead")
+        _say(status, "Could not format the answer; showing the recalled claims instead")
 
+    outcomes = {c["claim_id"]: c["outcome"] for c in result["past_claims"]}
+    for cited in answer["cited_claims"]:
+        cited["outcome"] = outcomes.get(cited["claim_id"])
     result.update(answer)
     result["groq_prompt_tokens"] = tokens
     result["timings"]["total_s"] = round(time.perf_counter() - started, 1)
     return result
 
 
-def log_outcome(claim, outcome, bank_id=BANK_ID):
-    """Retain what happened to a claim so future reviews can cite it.
+def log_outcome(claim, outcome, bank_id=BANK_ID, refresh_summary=True):
+    """Retain what happened to a claim so future reviews can cite it, then refresh that insurer's summary.
 
     outcome: a string, or a dict with outcome / denial_reason / fix_applied / final_result.
     """
@@ -316,6 +467,10 @@ def log_outcome(claim, outcome, bank_id=BANK_ID):
         parts.append(f"Fix applied by the billing desk: {outcome['fix_applied']}")
     if outcome.get("final_result"):
         parts.append(f"Final result: {outcome['final_result']}")
+    # metadata comes back with recalled facts and document listings; "source" marks desk-logged outcomes
+    metadata = {"claim_id": claim["claim_id"], "outcome": str(outcome["outcome"]), "source": "logged"}
+    if outcome.get("denial_reason"):
+        metadata["reason"] = str(outcome["denial_reason"])[:300]
     with _hindsight() as client:
         response = client.retain(
             bank_id=bank_id,
@@ -324,6 +479,9 @@ def log_outcome(claim, outcome, bank_id=BANK_ID):
             document_id=claim["claim_id"],
             timestamp=datetime.now(IST).isoformat(timespec="seconds"),
             tags=[claim["insurer"]],
-            metadata={"claim_id": claim["claim_id"], "outcome": str(outcome["outcome"])},
+            metadata=metadata,
         )
-    return {"success": response.success, "claim_id": claim["claim_id"], "bank_id": bank_id}
+    result = {"success": response.success, "claim_id": claim["claim_id"], "bank_id": bank_id}
+    if refresh_summary:
+        result["insurer_summary"] = insurer_summary(claim["insurer"], refresh=True, bank_id=bank_id)
+    return result

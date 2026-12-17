@@ -443,6 +443,27 @@ def build_demo(rng, names):
     return claims
 
 
+def build_implant_demo(names):
+    """Two demo claims for a pattern that is NOT in memory: Vatsalya denying a joint replacement
+    because the implant invoice and sticker are missing. CLM-2006 is logged live in the demo;
+    CLM-2007 has the same gap. Own random stream, so the other claims stay byte-for-byte the same.
+    """
+    rng = random.Random(SEED + 2006)
+    general = {row[0]: row for row in GENERAL}
+    plan = [("CLM-2006", "Total knee replacement (unilateral)", "knee", date(2026, 12, 15)),
+            ("CLM-2007", "Total hip replacement", "hip", date(2026, 12, 16))]
+    claims = []
+    for claim_id, procedure, joint, admission in plan:
+        claim = build_claim(rng, names, claim_id, "slow_lenient", "clean", CLAIM_TYPES[0], admission,
+                            row=general[procedure])
+        implant_cost = int(round(claim["amount"] * rng.uniform(0.35, 0.45), -2))
+        claim["notes"] += (f" The bill includes a {joint} implant costing {rs(implant_cost)}; "
+                           "the implant invoice and implant sticker are not among the attached documents.")
+        claim["expected_pattern"] = "implant_docs"  # not in memory until CLM-2006's denial is logged
+        claims.append(claim)
+    return claims
+
+
 # ---------------------------------------------------------------- Groq: wording only
 
 SYSTEM_PROMPT = """You write two short text fields for synthetic health insurance claim records at a private hospital in India. Everything is fictional.
@@ -597,6 +618,11 @@ def validate_all(past, demo):
             fail(c, "room charges exceed the claimed amount")
         if c["amount"] > c["sum_insured"]:
             fail(c, "claimed amount exceeds the sum insured")
+        if c.get("expected_pattern") == "implant_docs":
+            if c["insurer"] != INSURERS["slow_lenient"][0] or "replacement" not in c["procedure"]:
+                fail(c, "implant demo claim must be a Vatsalya joint replacement")
+            if any("implant" in d.lower() for d in c["documents_attached"]):
+                fail(c, "implant demo claim must not have the implant invoice attached")
 
     for c in past:
         amount, paid, share, deduction = c["amount"], c["amount_paid"], c["patient_share"], c["first_pass_deduction"]
@@ -643,23 +669,29 @@ def strip_internal(claims):
 
 
 def main():
+    # --demo-only: rebuild demo_claims.json in code, leave claims.json (already seeded) alone, no Groq calls
+    demo_only = "--demo-only" in sys.argv
     load_dotenv(DATA_DIR.parent / ".env")
-    if not os.getenv("GROQ_API_KEY"):
+    if not demo_only and not os.getenv("GROQ_API_KEY"):
         sys.exit("GROQ_API_KEY is not set in .env")
     rng = random.Random(SEED)
     names = make_names(rng, 400)  # more than needed, so gendered procedures always find a match
 
     past = build_past(rng, names)
-    demo = build_demo(rng, names)
-    print(f"Built {len(past)} past and {len(demo)} demo claims in code. Asking Groq for wording ...")
-    write_wording(Groq(), past)
-
-    past, demo = strip_internal(past), strip_internal(demo)
-    (DATA_DIR / "claims.json").write_text(json.dumps(past, ensure_ascii=False, indent=2), encoding="utf-8")
+    demo = build_demo(rng, names) + build_implant_demo(names)
+    demo = strip_internal(demo)
+    if demo_only:
+        past = json.loads((DATA_DIR / "claims.json").read_text(encoding="utf-8"))
+        print(f"Rebuilt {len(demo)} demo claims in code; claims.json left untouched.")
+    else:
+        print(f"Built {len(past)} past and {len(demo)} demo claims in code. Asking Groq for wording ...")
+        write_wording(Groq(), past)
+        past = strip_internal(past)
+        (DATA_DIR / "claims.json").write_text(json.dumps(past, ensure_ascii=False, indent=2), encoding="utf-8")
+        PARTIAL.unlink(missing_ok=True)
     (DATA_DIR / "demo_claims.json").write_text(json.dumps(demo, ensure_ascii=False, indent=2), encoding="utf-8")
-    PARTIAL.unlink(missing_ok=True)
 
-    print(f"\nWrote {len(past)} past claims to data/claims.json")
+    print(f"\n{'Kept' if demo_only else 'Wrote'} {len(past)} past claims in data/claims.json")
     counts = {}
     for c in past:
         counts[c["pattern"]] = counts.get(c["pattern"], 0) + 1

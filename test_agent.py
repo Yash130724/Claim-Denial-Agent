@@ -25,7 +25,12 @@ WIDTH = 58
 
 def column(result):
     lines = [f"risk_level: {result['risk_level'].upper()}"]
-    for key in ("likely_reasons", "fixes", "missing_items"):
+    lines.append("likely_reasons:")
+    lines += [f"  - {r['reason']}" + (f" [{', '.join(r['claim_ids'])}]" if r["claim_ids"] else "")
+              for r in result["likely_reasons"]] or ["  (none)"]
+    if result.get("dropped_reasons"):
+        lines.append(f"  (dropped, no backing claim: {len(result['dropped_reasons'])})")
+    for key in ("fixes", "missing_items"):
         lines.append(f"{key}:")
         lines += [f"  - {item}" for item in result[key]] or ["  (none)"]
     lines.append("cited_claims:")
@@ -46,7 +51,8 @@ def side_by_side(left, right):
 def main():
     demo = json.loads((Path(__file__).parent / "data" / "demo_claims.json").read_text(encoding="utf-8"))
     rows = []
-    for claim in demo:
+    # CLM-2006/2007 show a pattern learned live in the demo, so they have no fixed expected risk
+    for claim in [c for c in demo if c["expected_pattern"] in EXPECTED_RISK]:
         expected = EXPECTED_RISK[claim["expected_pattern"]]
         print("=" * (WIDTH * 2 + 3))
         print(f"{claim['claim_id']}  {claim['insurer']}  |  {claim['procedure']}  |  "
@@ -63,7 +69,7 @@ def main():
         side_by_side(column(on), column(off))
         marked = ", ".join(f"{c['claim_id']} {c['outcome']}" for c in on["past_claims"])
         print(f"\n  past claims kept ({len(on['past_claims'])}): {marked}")
-        print(f"  insurer insights: {len(on['insurer_insights'])}   timings ON: {on['timings']}   "
+        print(f"  timings ON: {on['timings']}   "
               f"OFF: {off['timings']}   Groq prompt tokens ON/OFF: {on['groq_prompt_tokens']}/{off['groq_prompt_tokens']}\n")
         rows.append((claim, expected, on, off))
 

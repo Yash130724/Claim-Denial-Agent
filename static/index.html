@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claim Denial Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], mono: ['JetBrains Mono', 'ui-monospace', 'monospace'] },
+        colors: { accent: { 50: '#EEF3FE', 100: '#DCE6FD', 200: '#BCCEFA', 500: '#3B66E0', 600: '#2452CC', 700: '#1D43A8' } },
+      },
+    },
+  };
+</script>
+<style>
+  body { font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; }
+  .card { background: #fff; border: 1px solid #E2E8F0; border-radius: 14px; }
+  .spinner { width: 16px; height: 16px; border: 2px solid #BCCEFA; border-top-color: #2452CC; border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .rise { animation: rise .28s ease-out both; }
+  @keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .bump { animation: bump .6s ease-out; }
+  @keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(36, 82, 204, 0); } 30% { box-shadow: 0 0 0 4px rgba(36, 82, 204, .28); } }
+  .flash { animation: flash 1.1s ease-out; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .toast { animation: toast-in .25s ease-out both; }
+  .skeleton { background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 37%, #F1F5F9 63%); background-size: 400% 100%; animation: shimmer 1.3s ease infinite; border-radius: 6px; }
+  @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+  details > summary { list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] .chev { transform: rotate(90deg); }
+  .chev { transition: transform .15s ease; }
+  .prose-sm p { margin: 0 0 .55rem; }
+  .prose-sm h4 { font-weight: 600; color: #0F172A; margin: .9rem 0 .35rem; }
+  .prose-sm h4:first-child { margin-top: 0; }
+  .prose-sm ul { margin: 0 0 .55rem; padding-left: 1.05rem; list-style: disc; }
+  .prose-sm li { margin-bottom: .3rem; }
+  .prose-sm li::marker { color: #94A3B8; }
+  @media (prefers-reduced-motion: reduce) { .rise, .bump, .flash, .toast, .skeleton, .spinner { animation: none; } }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+
+<header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+  <div class="max-w-[1500px] mx-auto px-6 h-16 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-accent-600 flex items-center justify-center shrink-0" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.2 3L13 4.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="min-w-0">
+        <div class="font-semibold text-slate-900 leading-tight truncate">Claim Denial Agent</div>
+        <div class="text-xs text-slate-500 leading-tight truncate">City Hospital billing desk</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-5">
+      <div id="count-pill" class="hidden sm:flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-sm text-slate-600">
+        <span class="w-1.5 h-1.5 rounded-full bg-accent-500"></span>
+        <span>Learned from <span id="count" class="inline-block font-semibold text-slate-900 tabular-nums">&ndash;</span> claims</span>
+      </div>
+      <label class="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
+        <span>Use memory</span>
+        <button id="memory-toggle" type="button" role="switch" aria-checked="true"
+                class="relative w-11 h-6 rounded-full bg-accent-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-200">
+          <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform translate-x-5"></span>
+        </button>
+      </label>
+      <button id="reset-open" type="button" class="text-sm text-slate-500 hover:text-slate-900 underline-offset-4 hover:underline">Reset demo</button>
+    </div>
+  </div>
+  <div id="sample-banner" role="status" class="hidden border-t border-amber-200 bg-amber-50 text-amber-900 text-sm">
+    <div class="max-w-[1500px] mx-auto px-6 py-2"><span class="font-semibold">Sample data, not a live review.</span>
+      Reviews on this page are replayed from a saved response.</div>
+  </div>
+</header>
+
+<main class="max-w-[1500px] mx-auto px-6 py-6">
+  <div id="eval-strip" class="mb-6"></div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- left: claims -->
+    <section class="lg:col-span-3 space-y-4" aria-label="Claim">
+      <h2 class="text-sm font-semibold text-slate-900">Claims waiting to be submitted</h2>
+      <div id="claim-list" class="space-y-2"></div>
+      <div id="claim-detail"></div>
+    </section>
+
+    <!-- centre: report -->
+    <section class="lg:col-span-6" aria-label="Risk report" aria-live="polite">
+      <div id="report"></div>
+    </section>
+
+    <!-- right: insurer -->
+    <aside class="lg:col-span-3 space-y-4" aria-label="Insurer">
+      <div id="insurer-panel"></div>
+      <div id="recent-panel"></div>
+    </aside>
+  </div>
+</main>
+
+<div id="modal-root"></div>
+<div id="toasts" class="fixed bottom-6 right-6 z-50 space-y-3 w-[340px] max-w-[calc(100vw-3rem)]" aria-live="polite"></div>
+
+<script>
+// ---------------------------------------------------------------- state and helpers
+const SAMPLE = new URLSearchParams(location.search).get('sample');
+const state = { claims: [], selectedId: null, useMemory: true, review: null, reviewedClaim: null,
+                reviewing: false, steps: [], notices: [], error: null, count: null, insurers: {} };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rupees = (n) => 'Rs ' + new Intl.NumberFormat('en-IN').format(n);
+const niceDate = (iso) => new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const selected = () => state.claims.find((c) => c.claim_id === state.selectedId);
+
+const RISK = {
+  high:   { label: 'High risk',   sub: 'Likely to be denied or to take a large deduction.', box: 'bg-red-50 border-red-200',         text: 'text-red-700',     dot: 'bg-red-500' },
+  medium: { label: 'Medium risk', sub: 'Likely to be paid, but only after queries or delay.', box: 'bg-amber-50 border-amber-200',     text: 'text-amber-700',   dot: 'bg-amber-500' },
+  low:    { label: 'Low risk',    sub: 'Likely to be approved cleanly.',                     box: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-700', dot: 'bg-emerald-500' },
+};
+const OUTCOME = {
+  'denied':             'bg-red-50 text-red-700 border-red-200',
+  'partially approved': 'bg-amber-50 text-amber-700 border-amber-200',
+  'approved':           'bg-emerald-50 text-emerald-700 border-emerald-200',
+};
+const normOutcome = (o) => { const v = String(o || '').toLowerCase(); return v.includes('partial') ? 'partially approved' : v.includes('den') ? 'denied' : v.includes('approv') ? 'approved' : v || 'unknown'; };
+const outcomeBadge = (o) => { const v = normOutcome(o); return `<span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${OUTCOME[v] || 'bg-slate-50 text-slate-600 border-slate-200'}">${esc(v.charAt(0).toUpperCase() + v.slice(1))}</span>`; };
+const claimId = (id) => `<span class="font-mono text-[12px] text-slate-700 whitespace-nowrap">${esc(id)}</span>`;
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  return data;
+}
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// small markdown renderer for text that comes back from memory (headings, bullets, bold)
+function md(text) {
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>').replace(/\*(.+?)\*/g, '$1')
+    .replace(/\b(CLM-[A-Z0-9-]+)\b/g, '<span class="font-mono text-[11.5px] text-slate-600">$1</span>');
+  let html = '', inList = false;
+  const close = () => { if (inList) { html += '</ul>'; inList = false; } };
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (!line) { close(); continue; }
+    const heading = line.match(/^#{1,6}\s*(.+)$/) || line.match(/^\*\*([^*]+)\*\*:?$/);
+    const bullet = line.match(/^(?:[-*•]|\d+\.)\s+(.+)$/);
+    if (heading) { close(); html += `<h4>${inline(heading[1].replace(/\*\*/g, ''))}</h4>`; }
+    else if (bullet) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${inline(bullet[1])}</li>`; }
+    else { close(); html += `<p>${inline(line)}</p>`; }
+  }
+  close();
+  return html;
+}
+
+function toast(title, body) {
+  const el = document.createElement('div');
+  el.className = 'toast card shadow-lg px-4 py-3 flex gap-3 items-start';
+  el.innerHTML = `<span class="mt-1 w-2 h-2 rounded-full bg-accent-600 shrink-0"></span>
+    <div class="min-w-0"><div class="text-sm font-semibold text-slate-900">${esc(title)}</div>
+    ${body ? `<div class="text-sm text-slate-600 mt-0.5">${esc(body)}</div>` : ''}</div>`;
+  $('toasts').appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 320); }, 5200);
+}
+
+function setCount(target) {
+  const el = $('count'), from = state.count;
+  state.count = target;
+  if (target == null) { el.textContent = '–'; return; }
+  if (from == null || from === target) { el.textContent = target; return; }
+  const start = performance.now();
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / 650);
+    el.textContent = Math.round(from + (target - from) * t);
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  const pill = $('count-pill'); pill.classList.remove('flash'); void pill.offsetWidth; pill.classList.add('flash');
+}
+
+// ---------------------------------------------------------------- left column
+function renderClaimList() {
+  $('claim-list').innerHTML = state.claims.map((c) => {
+    const on = c.claim_id === state.selectedId;
+    return `<button type="button" data-claim="${esc(c.claim_id)}" ${state.reviewing ? 'disabled' : ''}
+      class="w-full text-left card px-3.5 py-3 transition ${on ? 'border-accent-500 ring-2 ring-accent-100' : 'hover:border-slate-300'} disabled:opacity-60">
+      <div class="flex items-center justify-between gap-2">${claimId(c.claim_id)}
+        <span class="text-xs text-slate-500">${esc(rupees(c.amount))}</span></div>
+      <div class="mt-1 text-sm font-medium text-slate-900 leading-snug">${esc(c.procedure)}</div>
+      <div class="text-xs text-slate-500 mt-0.5">${esc(c.insurer)}</div>
+    </button>`;
+  }).join('');
+}
+
+function renderClaimDetail() {
+  const c = selected();
+  if (!c) { $('claim-detail').innerHTML = ''; return; }
+  const row = (label, value) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-slate-500 shrink-0">${label}</dt><dd class="text-slate-900 text-right">${value}</dd></div>`;
+  $('claim-detail').innerHTML = `
+    <div class="card p-5 rise">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="text-base font-semibold text-slate-900">${esc(c.patient_name)}</div>
+          <div class="text-sm text-slate-500">Age ${esc(c.patient_age)} &middot; ${esc(c.claim_type)}</div>
+        </div>
+        ${claimId(c.claim_id)}
+      </div>
+      <div class="mt-4 rounded-lg bg-slate-50 px-3.5 py-3">
+        <div class="text-sm font-medium text-slate-900">${esc(c.procedure)}</div>
+        <div class="text-sm text-slate-600">${esc(c.diagnosis)}</div>
+        <div class="mt-2 text-lg font-semibold text-slate-900 tabular-nums">${esc(rupees(c.amount))}</div>
+      </div>
+      <dl class="mt-3 text-sm divide-y divide-slate-100">
+        ${row('Insurer', esc(c.insurer))}
+        ${row('TPA', esc(c.tpa))}
+        ${row('Policy', esc(c.policy_type))}
+        ${row('Sum insured', esc(rupees(c.sum_insured)))}
+        ${row('Policy started', `${esc(niceDate(c.policy_start_date))} <span class="text-slate-500">(${esc(c.policy_age_months)} months)</span>`)}
+        ${row('Admitted', esc(niceDate(c.admission_date)))}
+        ${row('Stay', `${esc(c.length_of_stay_days)} day${c.length_of_stay_days > 1 ? 's' : ''}, ${esc(c.room_category)}`)}
+        ${row('Room rent', `${esc(rupees(c.room_rent_per_day))} per day`)}
+      </dl>
+      <div class="mt-4">
+        <div class="text-sm font-medium text-slate-900 mb-2">Documents attached</div>
+        <ul class="space-y-1.5 text-sm text-slate-700">
+          ${c.documents_attached.map((d) => `<li class="flex gap-2"><svg class="mt-1 shrink-0" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6.5l2.5 2.5L10 3.5" stroke="#94A3B8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(d)}</span></li>`).join('')}
+        </ul>
+      </div>
+      ${c.notes ? `<div class="mt-4"><div class="text-sm font-medium text-slate-900 mb-1">Desk notes</div><p class="text-sm text-slate-600 leading-relaxed">${esc(c.notes)}</p></div>` : ''}
+      <button id="review-btn" type="button" ${state.reviewing ? 'disabled' : ''}
+        class="sticky bottom-4 z-10 shadow-lg shadow-slate-900/10 mt-5 w-full rounded-lg bg-accent-600 hover:bg-accent-700 text-white text-sm font-semibold py-2.5 transition disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-200">
+        ${state.reviewing ? 'Reviewing' : 'Review claim'}</button>
+      <button id="log-from-claim" type="button" class="mt-2 w-full rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium py-2 transition">
+        Log the insurer's decision</button>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- centre column
+function renderReport() {
+  const el = $('report');
+  if (state.reviewing) { el.innerHTML = progressHTML(); return; }
+  if (state.error) { el.innerHTML = errorHTML(); return; }
+  if (state.review) { el.innerHTML = reportHTML(state.review); return; }
+  const c = selected();
+  el.innerHTML = `<div class="card px-8 py-14 text-center">
+    <div class="mx-auto w-11 h-11 rounded-xl bg-accent-50 flex items-center justify-center">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="4" y="3" width="12" height="14" rx="2" stroke="#2452CC" stroke-width="1.6"/><path d="M7 7.5h6M7 10.5h6M7 13.5h3.5" stroke="#2452CC" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </div>
+    <h2 class="mt-4 text-lg font-semibold text-slate-900">Check this claim before it goes out</h2>
+    <p class="mt-1.5 text-sm text-slate-600 max-w-md mx-auto">${c ? `Choose Review claim to compare ${esc(c.claim_id)} with what happened to past claims at ${esc(c.insurer)}.` : 'Pick a claim on the left to begin.'}</p>
+  </div>`;
+}
+
+function progressHTML() {
+  const labels = state.useMemory
+    ? ['Recalling past claims', 'Reasoning over them', 'Writing the report']
+    : [null, null, 'Writing the report'];
+  const current = state.steps.length ? Math.max(...state.steps.map((s) => s.step)) : (state.useMemory ? 1 : 3);
+  const detail = (n) => (state.steps.filter((s) => s.step === n).pop() || {}).message || '';
+  const rows = labels.map((label, i) => {
+    const n = i + 1;
+    if (!label) return '';
+    const status = n < current ? 'done' : n === current ? 'active' : 'todo';
+    const icon = status === 'done'
+      ? '<span class="w-6 h-6 rounded-full bg-accent-600 flex items-center justify-center"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5l2.3 2.3L9.5 3.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
+      : status === 'active' ? '<span class="w-6 h-6 flex items-center justify-center"><span class="spinner"></span></span>'
+      : '<span class="w-6 h-6 rounded-full border-2 border-slate-200"></span>';
+    return `<li class="flex items-start gap-3 py-2.5">${icon}
+      <div><div class="text-sm ${status === 'todo' ? 'text-slate-400' : 'text-slate-900 font-medium'}">${label}</div>
+      ${status !== 'todo' && detail(n) && detail(n) !== label ? `<div class="text-xs text-slate-500 mt-0.5">${esc(detail(n))}</div>` : ''}</div></li>`;
+  }).join('');
+  return `<div class="card p-6 rise">
+    <h2 class="text-base font-semibold text-slate-900">Reviewing ${esc(state.selectedId)}</h2>
+    <p class="text-sm text-slate-500 mt-0.5">${state.useMemory ? 'This usually takes 10 to 15 seconds.' : 'Memory is off, so this takes a second or two.'}</p>
+    <ol class="mt-4 divide-y divide-slate-100">${rows}</ol>
+    ${state.notices.map(noticeHTML).join('')}
+  </div>`;
+}
+
+function friendly(message) {
+  if (/^Rate limited on/i.test(message)) return 'The report writer has reached its request limit. Switching to the backup model.';
+  if (/^Rate limited/i.test(message)) return message.replace(/^Rate limited, retrying/i, 'The report writer is busy. Retrying') + '.';
+  if (/failed/i.test(message)) return 'The report came back in an unexpected format. Trying again.';
+  return message;
+}
+const noticeHTML = (message) => `<div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 rise">${esc(friendly(message))}</div>`;
+
+function errorHTML() {
+  return `<div class="card p-6 rise">
+    <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+      <div class="text-sm font-semibold text-amber-900">The review could not be completed</div>
+      <p class="text-sm text-amber-800 mt-1">Nothing was lost. Check the connection and try again in a moment.</p>
+      <p class="text-xs text-amber-700 mt-2 break-words">${esc(state.error)}</p>
+    </div>
+    <button id="retry-btn" type="button" class="mt-4 rounded-lg border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 px-4 py-2">Try again</button>
+  </div>`;
+}
+
+function citedCard(cited, facts) {
+  return `<div id="cite-${esc(cited.claim_id)}" class="rounded-xl border border-slate-200 p-4 transition">
+    <div class="flex items-center justify-between gap-2">${claimId(cited.claim_id)}${outcomeBadge(cited.outcome)}</div>
+    <p class="mt-2 text-sm text-slate-700 leading-snug">${esc(cited.reason)}</p>
+    ${facts && facts.length ? `<details class="mt-2.5"><summary class="text-xs font-medium text-accent-600 hover:text-accent-700 flex items-center gap-1">
+        <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3.5 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>What memory holds</summary>
+      <ul class="mt-2 space-y-1.5 text-xs text-slate-600 leading-relaxed">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>` : ''}
+  </div>`;
+}
+
+function reportHTML(r) {
+  const failed = !!r.formatting_failed;
+  const risk = RISK[r.risk_level] || RISK.medium;
+  const facts = Object.fromEntries((r.past_claims || []).map((p) => [p.claim_id, p.facts]));
+  const section = (title, body, extra = '') => `<div class="mt-7"><h3 class="text-sm font-semibold text-slate-900">${title}</h3>${extra}<div class="mt-3">${body}</div></div>`;
+
+  const banner = !r.used_memory ? `<div class="mb-5 rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 flex gap-3 items-start">
+      <svg class="mt-0.5 shrink-0" width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7.2" stroke="#475569" stroke-width="1.5"/><path d="M9 5.4v4.2M9 12.3v.2" stroke="#475569" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <div><div class="text-sm font-semibold text-slate-900">No memory used</div>
+      <div class="text-sm text-slate-600">This review looked at the claim alone. Nothing from past claims was consulted, so there are no citations.</div></div></div>` : '';
+
+  const badge = failed
+    ? `<div class="rounded-2xl border border-slate-200 bg-slate-50 px-5 py-3.5"><div class="text-2xl font-semibold text-slate-600">Not rated</div></div>`
+    : `<div class="rounded-2xl border ${risk.box} px-5 py-3.5 flex items-center gap-3">
+        <span class="w-3 h-3 rounded-full ${risk.dot}"></span><div class="text-2xl font-semibold ${risk.text}">${risk.label}</div></div>`;
+
+  const head = `<div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-4">${badge}
+        <div><div class="text-sm text-slate-700">${failed ? 'The report could not be written this time.' : risk.sub}</div>
+        <div class="text-xs text-slate-500 mt-1">${claimId(r.claim_id)} &middot; ${esc(r.insurer)} &middot; reviewed in ${esc(r.timings?.total_s ?? '?')}s</div></div>
+      </div>
+      <button id="log-from-report" type="button" class="rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-sm font-medium text-slate-700 px-3.5 py-2">Log outcome</button>
+    </div>`;
+
+  if (failed) {
+    const cards = (r.cited_claims || []).map((c) => citedCard(c, facts[c.claim_id])).join('');
+    return `<div class="card p-6 rise">${banner}${head}
+      <div class="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        The written report is unavailable right now, so this claim has no risk rating. These are the past claims memory recalled for ${esc(r.insurer)}; you can still read what happened to them, or review again shortly.</div>
+      ${section('Past claims recalled', cards ? `<div class="grid sm:grid-cols-2 gap-3">${cards}</div>` : '<p class="text-sm text-slate-500">No past claims were recalled.</p>')}
+    </div>`;
+  }
+
+  const reasons = (r.likely_reasons || []).length
+    ? `<ul class="space-y-3">${r.likely_reasons.map((x) => `<li class="flex gap-3">
+          <span class="mt-2 w-1.5 h-1.5 rounded-full ${risk.dot} shrink-0"></span>
+          <div><div class="text-sm text-slate-800 leading-snug">${esc(x.reason)}</div>
+          ${(x.claim_ids || []).length ? `<div class="mt-1.5 flex flex-wrap gap-1.5">${x.claim_ids.map((id) => `<button type="button" data-cite="${esc(id)}" class="font-mono text-[11.5px] rounded-md border border-accent-200 bg-accent-50 text-accent-700 px-1.5 py-0.5 hover:bg-accent-100">${esc(id)}</button>`).join('')}</div>` : ''}</div></li>`).join('')}</ul>`
+    : `<p class="text-sm text-slate-500">${r.used_memory ? 'Nothing in past claims with this insurer points to a problem.' : 'No likely problems found.'}</p>`;
+  const dropped = (r.dropped_reasons || []).length ? `<p class="mt-3 text-xs text-slate-500">${r.dropped_reasons.length} suggested reason${r.dropped_reasons.length > 1 ? 's were' : ' was'} left out because no past claim with this insurer backs ${r.dropped_reasons.length > 1 ? 'them' : 'it'}.</p>` : '';
+
+  const missing = (r.missing_items || []).length ? `<div class="mt-7 rounded-xl border border-amber-200 bg-amber-50 p-4">
+      <h3 class="text-sm font-semibold text-amber-900">Missing from this claim</h3>
+      <ul class="mt-2.5 space-y-1.5">${r.missing_items.map((m) => `<li class="flex gap-2.5 text-sm text-amber-900">
+        <svg class="mt-0.5 shrink-0" width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1.8l6 10.6h-12l6-10.6z" stroke="#B45309" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 6.2v2.8M7.5 10.7v.2" stroke="#B45309" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span class="font-medium">${esc(m)}</span></li>`).join('')}</ul></div>` : '';
+
+  const fixes = (r.fixes || []).length ? section('Before you submit', `<ul class="space-y-1">${r.fixes.map((f, i) => `<li>
+      <label class="flex gap-3 items-start rounded-lg px-2 py-2 -mx-2 hover:bg-slate-50 cursor-pointer">
+        <input type="checkbox" class="peer mt-0.5 w-4 h-4 rounded border-slate-300 accent-[#2452CC]" aria-label="Fix ${i + 1}">
+        <span class="text-sm text-slate-800 leading-snug peer-checked:text-slate-400 peer-checked:line-through">${esc(f)}</span></label></li>`).join('')}</ul>`) : '';
+
+  const cited = !r.used_memory ? '' : section('Past claims this is based on',
+    (r.cited_claims || []).length ? `<div class="grid sm:grid-cols-2 gap-3">${r.cited_claims.map((c) => citedCard(c, facts[c.claim_id])).join('')}</div>`
+                                  : '<p class="text-sm text-slate-500">No past claims were cited.</p>');
+
+  const reasoning = r.used_memory && r.reasoning ? `<details class="mt-7 rounded-xl border border-slate-200">
+      <summary class="px-4 py-3 text-sm font-medium text-slate-700 flex items-center gap-2">
+        <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3.5 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>How memory reasoned about this claim</summary>
+      <div class="px-4 pb-4 text-sm text-slate-600 leading-relaxed prose-sm">${md(r.reasoning)}</div></details>` : '';
+
+  return `<div class="card p-6 rise">${banner}${head}
+    ${section('Likely reasons', reasons + dropped)}${missing}${fixes}${cited}${reasoning}</div>`;
+}
+
+// ---------------------------------------------------------------- right column
+function renderInsurer() {
+  const c = selected();
+  if (!c) { $('insurer-panel').innerHTML = ''; $('recent-panel').innerHTML = ''; return; }
+  const entry = state.insurers[c.insurer];
+  const skeleton = '<div class="space-y-2.5 mt-4"><div class="skeleton h-3.5 w-2/5"></div><div class="skeleton h-3 w-full"></div><div class="skeleton h-3 w-11/12"></div><div class="skeleton h-3 w-4/5"></div><div class="skeleton h-3.5 w-1/3 mt-4"></div><div class="skeleton h-3 w-full"></div><div class="skeleton h-3 w-3/4"></div></div>';
+  let body, foot = '';
+  if (!entry || entry.loading) body = skeleton + '<p class="text-xs text-slate-500 mt-4">Asking memory. The first time for an insurer takes about 10 seconds.</p>';
+  else if (entry.error) body = `<div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">Could not load this just now. <button type="button" data-insurer-refresh class="underline font-medium">Try again</button></div>`;
+  else {
+    body = `<div class="mt-3 text-sm text-slate-600 leading-relaxed prose-sm">${md(entry.summary.text) || '<p>Nothing learned about this insurer yet.</p>'}</div>`;
+    foot = `<div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+      <span>Updated ${esc(new Date(entry.summary.updated_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span>
+      <button type="button" data-insurer-refresh class="font-medium text-accent-600 hover:text-accent-700">Refresh</button></div>`;
+  }
+  $('insurer-panel').innerHTML = `<div class="card p-5">
+    <h2 class="text-sm font-semibold text-slate-900 leading-snug">What we've learned about ${esc(c.insurer)}</h2>
+    ${!state.useMemory ? '<p class="text-xs text-slate-500 mt-1">Memory is off, so this is not used in reviews.</p>' : ''}${body}${foot}</div>`;
+
+  const recent = entry && !entry.loading && !entry.error ? entry.recent : null;
+  $('recent-panel').innerHTML = `<div class="card p-5">
+    <h2 class="text-sm font-semibold text-slate-900">Recently learned</h2>
+    ${recent == null ? '<div class="space-y-2 mt-3"><div class="skeleton h-3 w-3/4"></div><div class="skeleton h-3 w-1/2"></div></div>'
+      : recent.length === 0 ? `<p class="mt-2 text-sm text-slate-500">No decisions logged for ${esc(c.insurer)} yet. When one is logged it appears here straight away.</p>`
+      : `<ul class="mt-3 space-y-3">${recent.map((x) => `<li class="rise">
+          <div class="flex items-center justify-between gap-2">${claimId(x.claim_id)}${outcomeBadge(x.outcome)}</div>
+          ${x.reason ? `<p class="mt-1 text-sm text-slate-600 leading-snug">${esc(x.reason)}</p>` : ''}</li>`).join('')}</ul>`}
+  </div>`;
+}
+
+async function loadInsurer(name, refresh = false) {
+  state.insurers[name] = { loading: true };
+  renderInsurer();
+  try {
+    const data = await api(`/api/insurer/${encodeURIComponent(name)}${refresh ? '?refresh=true' : ''}`);
+    state.insurers[name] = { summary: data.summary, recent: data.recent };
+  } catch (err) {
+    state.insurers[name] = { error: err.message };
+  }
+  renderInsurer();
+}
+
+function renderEval(ev) {
+  if (!ev) return;
+  const names = { cardiac_docs: 'Missing cardiac documents', room_rent: 'Room rent cap', ped_waiting: 'Pre-existing waiting period', slow_lenient: 'Lenient but slow', clean: 'Clean approval' };
+  const rows = Object.entries(ev.by_pattern).sort().map(([k, p]) => `<tr class="border-t border-slate-100">
+      <td class="py-2 pr-4 text-slate-800">${esc(names[k] || k)}</td><td class="py-2 px-4 text-right tabular-nums text-slate-600">${p.claims}</td>
+      <td class="py-2 px-4 text-right tabular-nums font-medium text-slate-900">${p.memory_on}</td><td class="py-2 pl-4 text-right tabular-nums text-slate-600">${p.memory_off}</td></tr>`).join('');
+  $('eval-strip').innerHTML = `<details class="card">
+    <summary class="px-5 py-3 flex items-center gap-2.5 text-sm text-slate-700">
+      <svg class="chev text-slate-400" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M3.5 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Held-out test: <span class="font-semibold text-slate-900">${ev.score.memory_on} of ${ev.claims}</span> with memory, <span class="font-semibold text-slate-900">${ev.score.memory_off} of ${ev.claims}</span> without</span>
+    </summary>
+    <div class="px-5 pb-5">
+      <table class="w-full max-w-2xl text-sm">
+        <thead><tr class="text-left text-slate-500"><th class="py-2 pr-4 font-medium">Pattern</th><th class="py-2 px-4 font-medium text-right">Claims</th><th class="py-2 px-4 font-medium text-right">Correct with memory</th><th class="py-2 pl-4 font-medium text-right">Correct without</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p class="mt-3 text-xs text-slate-500 max-w-2xl">${ev.claims} new synthetic claims the agent had never seen and that are not stored in memory. A review counts as correct when its risk level matches the pattern the claim was built with.</p>
+    </div></details>`;
+}
+
+// ---------------------------------------------------------------- actions
+function selectClaim(id) {
+  if (state.reviewing || id === state.selectedId) return;
+  state.selectedId = id; state.review = null; state.reviewedClaim = null; state.error = null;
+  renderClaimList(); renderClaimDetail(); renderReport();
+  const c = selected();
+  if (state.insurers[c.insurer] && !state.insurers[c.insurer].error) renderInsurer(); else loadInsurer(c.insurer);
+}
+
+async function runReview() {
+  const claim = selected();
+  if (!claim || state.reviewing) return;
+  Object.assign(state, { reviewing: true, review: null, error: null, steps: [], notices: [] });
+  renderClaimList(); renderClaimDetail(); renderReport();
+  window.scrollTo({ top: 0, behavior: 'smooth' });  // the report sits at the top of the page
+  try {
+    const response = await fetch('/api/review/stream', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ claim, use_memory: state.useMemory, sample: SAMPLE }) });
+    if (!response.ok || !response.body) throw new Error(`Request failed (${response.status})`);
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let buffer = '', result = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n'); buffer = lines.pop();
+      for (const line of lines.filter(Boolean)) {
+        const event = JSON.parse(line);
+        if (event.step) state.steps.push(event);
+        else if (event.notice) state.notices = [event.notice];  // show the latest notice only
+        else if (event.error) throw new Error(event.error);
+        else if (event.result) result = event.result;
+        if (!result) renderReport();
+      }
+    }
+    if (!result) throw new Error('The review ended without a result.');
+    state.review = result; state.reviewedClaim = claim;
+  } catch (err) {
+    state.error = err.message;
+  }
+  state.reviewing = false;
+  renderClaimList(); renderClaimDetail(); renderReport();
+  // the review computes the insurer summary if it was not cached yet; pick it up
+  if (state.review && state.review.insurer_summary && state.insurers[claim.insurer]?.summary == null) loadInsurer(claim.insurer);
+}
+
+function closeModal() { $('modal-root').innerHTML = ''; document.removeEventListener('keydown', escClose); }
+function escClose(e) { if (e.key === 'Escape') closeModal(); }
+function openModal(inner) {
+  $('modal-root').innerHTML = `<div class="fixed inset-0 z-40 flex items-center justify-center p-4">
+    <div data-close class="absolute inset-0 bg-slate-900/40"></div>
+    <div role="dialog" aria-modal="true" class="relative card shadow-xl w-full max-w-lg p-6 rise">${inner}</div></div>`;
+  document.addEventListener('keydown', escClose);
+  const first = $('modal-root').querySelector('input, textarea, button:not([data-close])');
+  if (first) first.focus();
+}
+
+function openOutcomeModal(claim) {
+  const options = ['Approved', 'Approved after query', 'Partially approved', 'Denied'];
+  openModal(`
+    <h2 class="text-lg font-semibold text-slate-900">Log the insurer's decision</h2>
+    <p class="text-sm text-slate-600 mt-1">${claimId(claim.claim_id)} &middot; ${esc(claim.procedure)} &middot; ${esc(claim.insurer)}</p>
+    <form id="outcome-form" class="mt-5 space-y-4">
+      <fieldset><legend class="text-sm font-medium text-slate-900 mb-2">What did the insurer decide?</legend>
+        <div class="grid grid-cols-2 gap-2">${options.map((o, i) => `<label class="cursor-pointer">
+          <input type="radio" name="outcome" value="${o}" class="peer sr-only" ${i === 0 ? 'checked' : ''}>
+          <span class="block rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 text-center peer-checked:border-accent-500 peer-checked:bg-accent-50 peer-checked:text-accent-700 peer-checked:font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-accent-200">${o}</span></label>`).join('')}</div>
+      </fieldset>
+      <label class="block"><span class="text-sm font-medium text-slate-900">Reason the insurer gave</span>
+        <textarea name="denial_reason" rows="2" placeholder="For a denial, deduction or query. Leave empty for a clean approval."
+          class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-100"></textarea></label>
+      <label class="block"><span class="text-sm font-medium text-slate-900">What the billing desk did about it</span>
+        <textarea name="fix_applied" rows="2" placeholder="Optional"
+          class="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-100"></textarea></label>
+      <div id="outcome-error"></div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button type="submit" class="rounded-lg bg-accent-600 hover:bg-accent-700 text-white text-sm font-semibold px-4 py-2 disabled:opacity-60 flex items-center gap-2">Save to memory</button>
+      </div>
+    </form>`);
+  $('outcome-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = new FormData(e.target), button = e.target.querySelector('button[type=submit]');
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner" style="border-color:rgba(255,255,255,.4);border-top-color:#fff"></span>Saving and updating what we know';
+    try {
+      const data = await post('/api/outcome', { claim, outcome: form.get('outcome'), denial_reason: form.get('denial_reason'), fix_applied: form.get('fix_applied') });
+      closeModal();
+      setCount(data.count);
+      state.insurers[claim.insurer] = { summary: data.summary, recent: data.recent };
+      renderInsurer();
+      toast('Learned from this outcome', `${claim.claim_id} (${String(form.get('outcome')).toLowerCase()}) is now in memory for ${claim.insurer}.`);
+    } catch (err) {
+      button.disabled = false; button.textContent = 'Save to memory';
+      $('outcome-error').innerHTML = `<div class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">The outcome could not be saved. Nothing was changed; try again. <span class="block text-xs mt-1 break-words">${esc(err.message)}</span></div>`;
+    }
+  });
+}
+
+function openResetModal() {
+  openModal(`
+    <h2 class="text-lg font-semibold text-slate-900">Reset the demo?</h2>
+    <p class="text-sm text-slate-600 mt-2">This removes any decisions logged for the demo claims (CLM-2001 to CLM-2007) from memory and clears the saved insurer summaries. The 60 past claims are not touched.</p>
+    <div id="reset-error" class="mt-3"></div>
+    <div class="flex items-center justify-end gap-2 mt-5">
+      <button type="button" data-close class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+      <button id="reset-confirm" type="button" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 disabled:opacity-60">Reset demo</button>
+    </div>`);
+  $('reset-confirm').addEventListener('click', async (e) => {
+    e.target.disabled = true; e.target.textContent = 'Resetting';
+    try {
+      const data = await post('/api/reset', {});
+      closeModal();
+      setCount(data.count);
+      Object.assign(state, { insurers: {}, review: null, reviewedClaim: null, error: null });
+      renderReport();
+      const c = selected(); if (c) loadInsurer(c.insurer);
+      toast('Demo reset', `${data.deleted.length ? `Removed ${data.deleted.join(', ')}. ` : ''}Memory holds ${data.count} claims.`);
+    } catch (err) {
+      e.target.disabled = false; e.target.textContent = 'Reset demo';
+      $('reset-error').innerHTML = `<div class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">The reset did not finish. <span class="block text-xs mt-1 break-words">${esc(err.message)}</span></div>`;
+    }
+  });
+}
+
+function setMemory(on) {
+  state.useMemory = on;
+  const toggle = $('memory-toggle');
+  toggle.setAttribute('aria-checked', on);
+  toggle.classList.toggle('bg-accent-600', on); toggle.classList.toggle('bg-slate-300', !on);
+  toggle.firstElementChild.classList.toggle('translate-x-5', on);
+  renderInsurer();
+}
+
+// ---------------------------------------------------------------- wiring
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button, [data-close]');
+  if (!t) return;
+  if (t.dataset.claim) selectClaim(t.dataset.claim);
+  else if (t.id === 'review-btn' || t.id === 'retry-btn') runReview();
+  else if (t.id === 'log-from-claim') openOutcomeModal(selected());
+  else if (t.id === 'log-from-report') openOutcomeModal(state.reviewedClaim || selected());
+  else if (t.id === 'memory-toggle') { if (!state.reviewing) setMemory(!state.useMemory); }
+  else if (t.id === 'reset-open') openResetModal();
+  else if (t.dataset.close !== undefined) closeModal();
+  else if (t.dataset.insurerRefresh !== undefined) loadInsurer(selected().insurer, true);
+  else if (t.dataset.cite) {
+    const card = document.getElementById('cite-' + t.dataset.cite);
+    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+  }
+});
+
+(async function init() {
+  if (SAMPLE) $('sample-banner').classList.remove('hidden');
+  renderReport();
+  try {
+    state.claims = await api('/api/claims');
+  } catch (err) {
+    $('report').innerHTML = `<div class="card p-6"><div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">The claims could not be loaded. Check that the server is running, then reload the page.</div></div>`;
+    return;
+  }
+  renderClaimList();
+  if (state.claims.length) selectClaim(state.claims[0].claim_id);
+  api('/api/stats').then((s) => { setCount(s.count); renderEval(s.eval); }).catch(() => setCount(null));
+})();
+</script>
+</body>
+</html>

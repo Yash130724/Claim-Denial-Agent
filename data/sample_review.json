@@ -1,0 +1,173 @@
+{
+  "note": "Saved responses for building the UI without calling Groq. with_memory uses real recall, reflect and insurer summary from Hindsight; its formatted answer and the whole without_memory entry are hand-written samples.",
+  "with_memory": {
+    "claim_id": "CLM-2002",
+    "insurer": "Dhruvtara Health Insurance",
+    "used_memory": true,
+    "insurer_summary": {
+      "text": "### Denial and deduction patterns\n* **Missing mandatory diagnostic reports:** Frequent denials occur when Holter reports, ECGs, 2D echoes, or angiogram CDs are omitted (CLM-1031, CLM-1055, CLM-1027, CLM-1014, CLM-1008, CLM-1028, CLM-1034).\n* **Missing clinical documentation:** Claims are rejected without a cardiologist's formal indication note (CLM-1039).\n* **Deadline failures:** Denials persist when the hospital fails to provide required diagnostic reports or ECGs within the TPA's stipulated timeline (CLM-1008, CLM-1034, CLM-1025).\n\n### Fixes that worked\n* **Timely resubmission:** Obtaining and uploading missing Holter and ECG reports successfully overturned denials (CLM-1031, CLM-1055, CLM-1027).\n* **Documentation completion:** Securing the cardiologist's indication note (CLM-1039) or the 2D echo report (CLM-1014) led to full approvals.\n* **Report procurement:** Re-filing the angiogram report and CD enabled the approval of previously denied claims (CLM-1028).\n\n### What gets approved cleanly\n* **Complete documentation:** Claims with all diagnostic reports and clinical notes submitted upfront are approved without queries (CLM-1050, CLM-1016, CLM-1011, CLM-1049, CLM-1020, CLM-1003).",
+      "updated_at": "2026-12-17T14:10:13+05:30"
+    },
+    "past_claims": [
+      {
+        "claim_id": "CLM-1008",
+        "outcome": "denied",
+        "facts": [
+          "The hospital failed to obtain the required coronary angiogram report and CD within the TPA's deadline, resulting in the denial of claim CLM-1008.",
+          "Claim CLM-1008 for Hardik Mehta (age 62) was denied by Dhruvtara Health Insurance (TPA: ClaimSaathi TPA) due to a missing coronary angiogram report and CD."
+        ]
+      },
+      {
+        "claim_id": "CLM-1028",
+        "outcome": "denied",
+        "facts": [
+          "Claim CLM-1028 was denied because the coronary angiogram report and CD were missing.",
+          "Claim CLM-1028 for Hetal Mehta (age 66) under Senior citizen policy with Dhruvtara Health Insurance (TPA: ClaimSaathi TPA) was initially denied.",
+          "The billing desk secured and re-filed the missing coronary angiogram report and CD, resulting in the approval of the claim."
+        ]
+      },
+      {
+        "claim_id": "CLM-1034",
+        "outcome": "denied",
+        "facts": [
+          "The billing desk failed to obtain the missing angiogram report and CD within the TPA's deadline, resulting in the denial standing.",
+          "Claim CLM-1034 was denied because the coronary angiogram report and CD were missing, which are mandatory for primary angioplasty verification.",
+          "Claim CLM-1034 for Francis Pereira (age 70) under Dhruvtara Health Insurance (TPA: ClaimSaathi TPA) was denied."
+        ]
+      },
+      {
+        "claim_id": "CLM-1039",
+        "outcome": "denied",
+        "facts": [
+          "Claim CLM-1039 for Harjit Bajwa (age 56) for CABG procedure was initially denied by Dhruvtara Health Insurance (TPA: ClaimSaathi TPA) due to missing cardiologist's indication note.",
+          "The billing desk obtained and resubmitted the cardiologist's indication note, resulting in the successful processing of the cashless pre-authorisation.",
+          "Dhruvtara Health Insurance paid the full claim amount of Rs 496,400 for Harjit Bajwa's CABG procedure."
+        ]
+      },
+      {
+        "claim_id": "CLM-1014",
+        "outcome": "denied",
+        "facts": [
+          "Claim CLM-1014 for Gurpreet Kaur Gill (age 60) for CABG surgery was initially denied by Dhruvtara Health Insurance (TPA: ClaimSaathi TPA) due to a missing 2D echo report.",
+          "The hospital obtained the missing 2D echo report and resubmitted the claim, resulting in the denial being overturned and the full amount of Rs 516,150 being paid."
+        ]
+      },
+      {
+        "claim_id": "CLM-1031",
+        "outcome": "denied",
+        "facts": [
+          "Claim CLM-1031 for Harjit Singh Sandhu (age 68) under Dhruvtara Health Insurance (TPA: ClaimSaathi TPA) was initially denied due to missing Holter and ECG reports.",
+          "The billing desk obtained the missing Holter and ECG reports and resubmitted the claim, resulting in full approval of Rs 275,150.",
+          "Harjit Singh Sandhu's Senior citizen policy (sum insured Rs 5,00,000) covers permanent pacemaker implantation (dual chamber) for complete heart block."
+        ]
+      },
+      {
+        "claim_id": "CLM-1020",
+        "outcome": "approved",
+        "facts": [
+          "Claim CLM-1020 for Gurpreet Bajwa (age 60) was approved in full by Dhruvtara Health Insurance (TPA: ClaimSaathi TPA) for a coronary angioplasty with drug-eluting stent.",
+          "Claim CLM-1020 involved a 3-day admission in a Single private room at Rs 7,000 per day for single-vessel coronary artery disease.",
+          "Claim CLM-1020 was filed under a Family floater policy (sum insured Rs 7,50,000) which started on 2021-06-04."
+        ]
+      },
+      {
+        "claim_id": "CLM-1003",
+        "outcome": "approved",
+        "facts": [
+          "Claim CLM-1003 was approved cleanly with no queries after submitting comprehensive documentation including pre-authorisation request, admission note, policy e-card, ID, investigation reports, discharge summary, final bill, angiogram report/CD, stent invoice/sticker, ECG, 2D echo, and cardiologist's indication note.",
+          "Claim CLM-1003 for Navneet Kaur Gill (age 64) under Senior citizen policy with Dhruvtara Health Insurance (TPA: ClaimSaathi TPA) was approved in full for Rs 194,000."
+        ]
+      }
+    ],
+    "reasoning": "Based on an analysis of past reimbursement claims submitted to **Dhruvtara Health Insurance** (via **ClaimSaathi TPA**), the claim CLM-2002 for Ravi Chowdary is currently **at high risk of denial** unless a critical missing document is added.\n\n### Assessment\nWhile your current submission includes several key documents (ECG, 2D Echo, cardiologist's indication note, stent invoice, etc.), it is missing the **coronary angiogram report and the corresponding angiogram CD**. \n\nPast records show a consistent pattern where this insurer strictly requires these specific items for all coronary angioplasty procedures. Claims lacking the angiogram report and CD are consistently denied, often with the denial becoming permanent if the documents are not submitted within the insurer's strict deadline.\n\n### Supporting Evidence\n- **Claims Denied due to missing Angiogram Report/CD:** \n  - **CLM-1008** (Hardik Mehta): Denial stood because the documents could not be produced within the TPA's deadline (f3902be3-79f7-4f1a-9d19-908124feb14f, e6e9d337-7a87-4659-b0d5-b0736fb87267, city-hospital_CLM-1008_0).\n  - **CLM-1034** (Francis Pereira): Denial stood for the same reason (7777c34a-b6bd-4f65-8c57-39a64da8e1cd, 91fc3dc3-3ca2-4281-bcae-8b413274d51b, 69167165-be40-4d3d-a4e1-1c58e2ff571a, city-hospital_CLM-1034_0).\n  - **CLM-1028** (Hetal Mehta): Initially denied for the same reason, but was successfully overturned and approved after the billing desk secured and re-filed the missing angiogram report and CD (aaca026c-2035-421a-83c6-e89e2248f01e, 2704d98f-a70d-4920-a982-c6efebff49ae, city-hospital_CLM-1028_0).\n\n### Recommended Action\nTo ensure approval, the billing desk must attach the **coronary angiogram report and the angiogram CD** before submission. \n\n- If these documents are already available, include them to prevent an unnecessary initial denial (as seen in CLM-1028).\n- If they are not yet available, secure them immediately. The insurer has demonstrated that missing these items results in an automatic denial, and attempting to provide them after the initial rejection process has begun puts the claim at risk of failing to meet the TPA's submission deadlines (f3902be3-79f7-4f1a-9d19-908124feb14f, 6c628374-aa50-4c87-aa7f-145fa0b98676, 5f708a9e-0653-4de9-baaf-5ca1bb44fd6d, 7f2d2f8b-6c76-4a9c-bbea-cc398c91df65, 61275b98-1252-48cd-be47-2a32f2eaacfa, 4a70aae7-cd6b-4f04-afe3-02df786be247, 891700cd-b3c2-4cec-a017-04fd1fe7fe7f, 4aac0543-7595-4fdb-a1cd-f14a8378ac24).\n\nBy including the angiogram report and CD alongside the already attached documents, this claim mirrors the successful submission profile of **CLM-1003**, which was approved cleanly without queries (c990f371-9fcd-4f73-8441-c1b87c493fee, 23e87b8a-0ed4-42c4-b50f-3940f371a4f8).",
+    "timings": {
+      "recall_s": 0.8,
+      "reflect_s": 12.6,
+      "summary_s": 8.6,
+      "total_s": 22.0
+    },
+    "risk_level": "high",
+    "likely_reasons": [
+      {
+        "reason": "Coronary angiogram report and CD are not attached; Dhruvtara denies cardiac claims without them",
+        "claim_ids": [
+          "CLM-1008",
+          "CLM-1034",
+          "CLM-1028"
+        ]
+      },
+      {
+        "reason": "Documents sent after the TPA deadline were not accepted, so the denial stood",
+        "claim_ids": [
+          "CLM-1008",
+          "CLM-1034"
+        ]
+      }
+    ],
+    "dropped_reasons": [],
+    "fixes": [
+      "Obtain the coronary angiogram report and CD from the cath lab and attach them before submitting",
+      "Check that the ECG, 2D echo, stent invoice and cardiologist note are all in the file",
+      "Submit the complete set in one go, within the TPA deadline"
+    ],
+    "missing_items": [
+      "Coronary angiogram report",
+      "Coronary angiogram CD"
+    ],
+    "cited_claims": [
+      {
+        "claim_id": "CLM-1008",
+        "reason": "Denied for a missing angiogram report and CD; it could not be produced in time",
+        "outcome": "denied"
+      },
+      {
+        "claim_id": "CLM-1034",
+        "reason": "Denied because the angiogram report and CD were not submitted",
+        "outcome": "denied"
+      },
+      {
+        "claim_id": "CLM-1028",
+        "reason": "Denied at first for the same gap, paid in full once the report was resubmitted",
+        "outcome": "denied"
+      },
+      {
+        "claim_id": "CLM-1003",
+        "reason": "Approved cleanly with every cardiac document attached",
+        "outcome": "approved"
+      }
+    ],
+    "groq_prompt_tokens": 1700
+  },
+  "without_memory": {
+    "claim_id": "CLM-2002",
+    "insurer": "Dhruvtara Health Insurance",
+    "used_memory": false,
+    "insurer_summary": null,
+    "past_claims": [],
+    "reasoning": "",
+    "timings": {
+      "total_s": 1.3
+    },
+    "risk_level": "medium",
+    "likely_reasons": [
+      {
+        "reason": "Deluxe room rate may exceed the policy room rent limit",
+        "claim_ids": []
+      },
+      {
+        "reason": "Pre-authorisation for the angioplasty is not shown",
+        "claim_ids": []
+      }
+    ],
+    "dropped_reasons": [],
+    "fixes": [
+      "Obtain and attach the pre-authorisation or approval letter for the procedure",
+      "Check the policy room category and justify or downgrade the room"
+    ],
+    "missing_items": [
+      "Pre-authorisation or approval document for coronary angioplasty"
+    ],
+    "cited_claims": [],
+    "groq_prompt_tokens": 660
+  }
+}
